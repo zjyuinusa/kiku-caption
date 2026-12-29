@@ -117,6 +117,8 @@ pub async fn start(
     if !state.machine.can_start() {
         return Err("已有会议在进行。".into());
     }
+    // The meeting gets the recognizer: a browser-extension audio session ends here.
+    crate::bridge::on_meeting_start(app);
     let material_items = options.as_ref().and_then(|o| o.materials.clone()).unwrap_or_default();
     if let Some(options) = options {
         let mut settings = state.settings();

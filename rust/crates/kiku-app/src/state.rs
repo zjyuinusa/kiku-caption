@@ -404,6 +404,35 @@ impl AppState {
         }
     }
 
+    /// The engine for one browser-extension audio session (`kiku-bridge`): the configured caption
+    /// mode, without speaker labels and without any meeting's terms. In local mode `language`
+    /// picks the model when it is one of the local languages (otherwise the configured local
+    /// language is used). Returns the language the engine runs in and the model leases.
+    pub(crate) async fn bridge_engine(&self, language: &str) -> Result<(CaptionEngine, String, SpeechGuard), String> {
+        let mut settings = self.settings();
+        let tag = kiku_core::language_tag(language);
+        if kiku_core::LOCAL_LANGUAGES.contains(&tag.as_str()) {
+            settings.local_recognition_language = tag.clone();
+        }
+        let language = kiku_core::effective_recognition_language(settings.caption_mode, &tag, &settings.local_recognition_language);
+        self.sync_api_settings(&settings);
+        self.ensure_runtime().await?;
+        let provider = self.provider_for(&settings);
+        let mut ids = vec![SILERO_VAD.to_string()];
+        let engine = match settings.caption_mode {
+            CaptionMode::LocalCtc => {
+                ids.push(self.local_model_id(&settings));
+                CaptionEngine::Local(self.local_pipeline(&settings, provider, None)?)
+            }
+            CaptionMode::LlmApi if asr_streaming(&settings) => CaptionEngine::Stream(self.stream_pipeline(provider, None)?),
+            CaptionMode::LlmApi => {
+                let vad = self.vad_factory()?;
+                CaptionEngine::Api(self.api_pipeline(&settings, provider, None, vad))
+            }
+        };
+        Ok((engine, language, self.guard(ids)))
+    }
+
     /// Leases the models a meeting is about to use, until the guard is dropped.
     pub(crate) fn meeting_guard(&self) -> SpeechGuard {
         let settings = self.settings();

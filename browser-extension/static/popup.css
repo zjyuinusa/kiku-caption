@@ -1,0 +1,96 @@
+body {
+  width: 340px;
+  margin: 0;
+  padding: 12px 14px;
+  font: 13px/1.45 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  color: #1d2320;
+  background: #fafaf8;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #b9bdb8;
+}
+.dot.ok {
+  background: #2f9e44;
+}
+.dot.bad {
+  background: #c9452c;
+}
+.status {
+  margin: 6px 0 10px;
+  color: #4b524e;
+}
+section,
+details {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+  padding-top: 10px;
+  border-top: 1px solid #e3e5e1;
+}
+details summary {
+  cursor: pointer;
+  color: #4b524e;
+}
+details[open] {
+  gap: 8px;
+}
+label {
+  display: grid;
+  gap: 3px;
+  color: #4b524e;
+}
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.row-wrap {
+  grid-template-columns: repeat(3, auto);
+  align-items: center;
+}
+.row-wrap label:last-child {
+  grid-column: 1 / -1;
+}
+input,
+select,
+button {
+  font: inherit;
+}
+input[type="password"],
+input[type="number"],
+select {
+  padding: 4px 6px;
+  border: 1px solid #c9cdc7;
+  border-radius: 6px;
+  background: #fff;
+}
+button {
+  padding: 6px 10px;
+  border: 1px solid #c9cdc7;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+button.primary {
+  background: #2b6f55;
+  border-color: #2b6f55;
+  color: #fff;
+}
+button.primary.stop {
+  background: #a8371d;
+  border-color: #a8371d;
+}
+.hint {
+  margin: 0;
+  font-size: 12px;
+  color: #6b726e;
+}

@@ -75,10 +75,10 @@ pub(crate) fn save_settings(state: State<AppState>, settings: UserSettings) -> R
     state.store_settings(keep_api_settings(settings, &state.settings()))
 }
 
-/// A general save never changes the API profiles, the push-to-talk installed/enabled flags or the
-/// local model choices: those have their own commands (API settings; `voice_set_installed` /
-/// `voice_enable` / `voice_disable`; `select_local_model`), so a page holding an older copy
-/// cannot undo them.
+/// A general save never changes the API profiles, the browser extension connection, the
+/// push-to-talk installed/enabled flags or the local model choices: those have their own commands
+/// (API settings; `voice_set_installed` / `voice_enable` / `voice_disable`; `select_local_model`),
+/// so a page holding an older copy cannot undo them.
 fn keep_api_settings(mut incoming: UserSettings, current: &UserSettings) -> UserSettings {
     incoming.local_models = current.local_models.clone();
     incoming.voice_installed = current.voice_installed;
@@ -87,6 +87,10 @@ fn keep_api_settings(mut incoming: UserSettings, current: &UserSettings) -> User
     incoming.primary_provider_id = current.primary_provider_id.clone();
     incoming.api_features = current.api_features.clone();
     incoming.api_settings_version = current.api_settings_version;
+    // The browser extension connection is saved by `bridge_configure` only.
+    incoming.browser_bridge_enabled = current.browser_bridge_enabled;
+    incoming.browser_bridge_port = current.browser_bridge_port;
+    incoming.browser_bridge_extension_ids = current.browser_bridge_extension_ids.clone();
     incoming
 }
 
@@ -759,5 +763,19 @@ mod tests {
         let view = local_choices(&UserSettings::default(), &catalog, strong);
         assert!(view.recommend_streaming);
         assert_eq!((view.chosen["en"].as_str(), view.chosen["zh"].as_str()), (PARAKEET_EN, XASR_ZH), "a recommendation never switches the model");
+    }
+
+    #[test]
+    fn general_saves_keep_the_browser_connection() {
+        let current = UserSettings {
+            browser_bridge_enabled: true,
+            browser_bridge_port: 50000,
+            browser_bridge_extension_ids: vec!["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()],
+            ..UserSettings::default()
+        };
+        let merged = keep_api_settings(UserSettings::default(), &current);
+        assert!(merged.browser_bridge_enabled);
+        assert_eq!(merged.browser_bridge_port, 50000);
+        assert_eq!(merged.browser_bridge_extension_ids, ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]);
     }
 }

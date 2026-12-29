@@ -2,10 +2,11 @@
   import { onMount } from "svelte";
   import { api, errorText, LOCAL_LANGUAGES, localLanguage, type CaptureDevice, type LocalModelChoices, type ModelStatus, type RenderDevice, type Settings, type VoiceprintInfo } from "../api";
   import ApiSettings from "../components/ApiSettings.svelte";
+  import BrowserBridge from "../components/BrowserBridge.svelte";
   import { langName, setLang, t } from "../i18n.svelte";
   import { app } from "../store.svelte";
 
-  type Tab = "general" | "subtitle" | "api" | "about";
+  type Tab = "general" | "subtitle" | "api" | "browser" | "about";
   let tab = $state<Tab>("general");
 
   const DEFAULT_LOCAL_MODEL = "parakeet-tdt_ctc-0.6b-ja";
@@ -238,12 +239,12 @@
 <div class="page">
   <h1>{t("Settings.Title")}</h1>
   <div class="tabs" role="tablist">
-    {#each [["general", "Settings.Tab.General"], ["subtitle", "Settings.Tab.Subtitle"], ["api", "Settings.Tab.Api"], ["about", "Settings.Tab.About"]] as [id, key]}
+    {#each [["general", "Settings.Tab.General"], ["subtitle", "Settings.Tab.Subtitle"], ["api", "Settings.Tab.Api"], ["browser", "Settings.Tab.Browser"], ["about", "Settings.Tab.About"]] as [id, key]}
       <button role="tab" class="tab" class:on={tab === id} aria-selected={tab === id} onclick={() => (tab = id as Tab)}>{t(key)}</button>
     {/each}
   </div>
 
-  {#if app.running && tab !== "about"}
+  {#if app.running && tab !== "about" && tab !== "browser"}
     <p class="notice small">{t("Settings.NextMeetingHint")}</p>
   {/if}
 
@@ -479,6 +480,8 @@
     </div>
   {:else if tab === "api"}
     <ApiSettings />
+  {:else if tab === "browser"}
+    <BrowserBridge />
   {:else}
     <section class="card form">
       <h2>KikuCaption</h2>

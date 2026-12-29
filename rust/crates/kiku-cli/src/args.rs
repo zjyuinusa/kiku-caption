@@ -243,6 +243,21 @@ pub enum Command {
         #[arg(long)]
         hint: Vec<String>,
     },
+    /// 浏览器插件连接：在 127.0.0.1 上启动与桌面版「浏览器插件连接」相同的 WebSocket 服务（不需要界面）。
+    /// 标签页音频用本地模型识别（按插件选的语言加载）；翻译用解析出的翻译设置（参数、环境变量或
+    /// `--use-app-settings`），没有配置时插件只能用 YouTube 自带翻译。字幕不保存。
+    /// 配对码取环境变量 KIKU_BRIDGE_TOKEN；没有时生成一个并打印到标准错误。
+    Serve {
+        /// 监听端口（只绑定 127.0.0.1）。
+        #[arg(long, default_value_t = kiku_bridge::DEFAULT_PORT)]
+        port: u16,
+        /// 允许连接的插件 ID（可重复，或用逗号分隔）。默认只允许随附的插件。
+        #[arg(long = "allow-extension")]
+        allow_extension: Vec<String>,
+        /// 运行这么多秒后退出（脚本测试用）。默认一直运行到 Ctrl+C。
+        #[arg(long = "for")]
+        run_for: Option<f64>,
+    },
     /// 从会前资料（.txt / .md / .docx / .pptx）本地提取文字，再让会议要点（纪要）API 提取术语。
     /// 走与桌面版相同的 Prompt；文字只发给该服务商，不保存。
     Extract {
@@ -500,6 +515,14 @@ mod tests {
             if files == [PathBuf::from("a.docx"), PathBuf::from("b.pptx")] && !text_only && json));
         let cli = parse(&["kiku-cli", "extract", "a.txt"]);
         assert!(matches!(cli.command, Command::Extract { text_only, json, .. } if !text_only && !json));
+    }
+
+    #[test]
+    fn parses_serve() {
+        let cli = parse(&["kiku-cli", "serve"]);
+        assert!(matches!(cli.command, Command::Serve { port, ref allow_extension, run_for: None } if port == kiku_bridge::DEFAULT_PORT && allow_extension.is_empty()));
+        let cli = parse(&["kiku-cli", "--model-dir", "m", "serve", "--port", "5000", "--allow-extension", "a", "--allow-extension", "b", "--for", "3"]);
+        assert!(matches!(cli.command, Command::Serve { port: 5000, ref allow_extension, run_for: Some(3.0) } if allow_extension == &["a", "b"]));
     }
 
     #[test]

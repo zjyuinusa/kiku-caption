@@ -13,6 +13,7 @@ members = [
   "crates/kiku-cli",
   "crates/kiku-components",
   "crates/kiku-voice",
+  "crates/kiku-bridge",
   "crates/kiku-app",
 ]
 

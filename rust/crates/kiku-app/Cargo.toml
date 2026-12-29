@@ -16,6 +16,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 kiku-ai = { path = "../kiku-ai" }
 kiku-audio = { path = "../kiku-audio" }
+kiku-bridge = { path = "../kiku-bridge" }
+async-trait.workspace = true
 kiku-components = { path = "../kiku-components" }
 kiku-config = { path = "../kiku-config" }
 base64.workspace = true

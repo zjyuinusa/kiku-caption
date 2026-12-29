@@ -2018,9 +2018,11 @@ dependencies = [
 name = "kiku-app"
 version = "0.0.1"
 dependencies = [
+ "async-trait",
  "base64 0.22.1",
  "kiku-ai",
  "kiku-audio",
+ "kiku-bridge",
  "kiku-components",
  "kiku-config",
  "kiku-core",
@@ -2061,11 +2063,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "kiku-bridge"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "kiku-ai",
+ "kiku-core",
+ "kiku-speech",
+ "rand 0.9.5",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "kiku-cli"
 version = "0.0.1"
 dependencies = [
+ "async-trait",
  "clap",
  "kiku-ai",
+ "kiku-bridge",
  "kiku-components",
  "kiku-config",
  "kiku-core",

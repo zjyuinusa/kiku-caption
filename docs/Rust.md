@@ -68,7 +68,8 @@ rust/
 │  ├─ kiku-ai              # 云端 API：翻译队列、会议要点、分段转写（4 种协议）、语音合成、按服务商拼 URL
 │  ├─ kiku-voice           # 按键同传会话：预录、百炼实时同传 WebSocket / 识别→翻译→合成、播放队列、原声直通
 │  ├─ kiku-components      # 环境检查、sherpa 模型目录（离线 / 流式各一）、下载与更新、CPU 推荐
-│  ├─ kiku-cli             # 命令行 kiku-cli（转写 / 测试 ASR API / 翻译 / 语音合成）
+│  ├─ kiku-bridge          # 浏览器插件连接：127.0.0.1 WebSocket、配对码与 Origin 校验、限流、音频会话、批量翻译（见 BrowserExtension.md）
+│  ├─ kiku-cli             # 命令行 kiku-cli（转写 / 测试 ASR API / 翻译 / 语音合成 / 插件连接 serve）
 │  └─ kiku-app             # Tauri 2 桌面程序 KikuCaption.exe
 └─ ui/                     # Svelte 5 前端（Vite 构建到 ui/dist，编译时嵌入 exe）
 ```
@@ -84,6 +85,7 @@ rust/
 | `commands.rs` | 前端可调用的命令（API 设置页之外） |
 | `api_settings.rs` | API 设置页：服务商增删改、清除密钥、功能选择、预设、服务商与功能的测试（语音同传：百炼实时同传只校验配置、密钥和可达性；流水线复用识别 / 翻译 / 合成测试） |
 | `voice_setup.rs` | 按键同传的安装与检测：`voice_setup_status`、`voice_install_vbcable`、`voice_set_installed`、`render_devices`。不包含热键和会话 |
+| `bridge.rs` | 浏览器插件连接：按设置启动/重启 `kiku-bridge` 服务、DPAPI 配对码、会议开始时停止插件音频会话，命令 `bridge_status` / `bridge_configure` / `bridge_regenerate_token` |
 | `voice.rs` | 按键同传运行时：`voice_enable` / `voice_disable` / `voice_reload` / `voice_status` / `voice_test`、全局热键、`voice` 事件、托盘提示、会议中写入字幕（说话人 `voice-me`）、退出时 `shutdown` |
 | `views.rs` | 发给前端的数据形状（camelCase JSON） |
 | `audio_tools.rs` | 音频页工具：系统声音录 WAV、WAV 识别 |
@@ -307,6 +309,9 @@ kiku-cli --use-app-settings extract 议程.docx 资料.pptx --json     # 原始 
 kiku-cli extract 议程.docx --text-only                              # 只看本地提取出的文字，不调用 API
 
 # 语音合成到文件（测试 TTS 设置）
+# 浏览器插件连接（无界面，只用本地模型识别；--use-app-settings 时翻译用桌面版的服务商）。见 BrowserExtension.md
+kiku-cli serve --port 47631
+
 kiku-cli tts "这是语音合成测试。" --out speech.wav --use-app-settings
 KIKU_TTS_ENDPOINT=https://api.openai.com/v1/audio/speech KIKU_TTS_MODEL=gpt-4o-mini-tts KIKU_TTS_API_KEY=... \
   kiku-cli tts "Hello" --out hello.wav --voice alloy

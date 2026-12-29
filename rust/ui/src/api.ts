@@ -545,6 +545,19 @@ export interface MaterialMergePlan {
   overLimit: number;
 }
 
+/** 浏览器插件连接 (kiku-app bridge.rs). `token` is the pairing code shown to the user. */
+export type BridgeView = {
+  enabled: boolean;
+  running: boolean;
+  port: number;
+  token: string;
+  extensionIds: string[];
+  defaultExtensionId: string;
+  clients: number;
+  audioActive: boolean;
+  error: string;
+};
+
 export const api = {
   bootstrap: () => invoke<Bootstrap>("bootstrap"),
   settings: () => invoke<Settings>("get_settings"),
@@ -628,6 +641,12 @@ export const api = {
     invoke<void>("save_api_features", { primaryProviderId, features }),
   testApiProvider: (id: string) => invoke<string>("test_api_provider", { id }),
   testApiFeature: (feature: FeatureKey) => invoke<FeatureTestResult>("test_api_feature", { feature }),
+
+  bridgeStatus: () => invoke<BridgeView>("bridge_status"),
+  /** `extensionIds`: one ID per line (or comma-separated). Restarts the server. */
+  bridgeConfigure: (enabled: boolean, port: number, extensionIds: string) =>
+    invoke<BridgeView>("bridge_configure", { enabled, port, extensionIds }),
+  bridgeRegenerateToken: () => invoke<BridgeView>("bridge_regenerate_token"),
 
   voiceSetupStatus: () => invoke<VoiceSetupStatus>("voice_setup_status"),
   voiceInstallVbcable: () => invoke<void>("voice_install_vbcable"),

@@ -9,6 +9,7 @@
 //! `tts` synthesizes a phrase with the TTS settings and writes the audio file.
 //! `translate` takes an optional glossary (`--glossary` / `--hint`), and `extract` reads
 //! pre-meeting materials locally and asks the summary provider for their terms.
+//! `serve` runs the browser extension bridge (`kiku-bridge`) with the local models.
 
 #![recursion_limit = "256"]
 
@@ -20,6 +21,7 @@ mod local;
 mod minutes;
 mod output;
 mod realtime;
+mod serve;
 mod wav;
 
 pub use args::Cli;
@@ -227,6 +229,36 @@ pub async fn execute(cli: Cli) -> Result<(), CliError> {
             let to = language_or(to.as_deref(), app_to.as_deref(), "zh");
             let corrections = parse_hints(&hint)?;
             run_translate(&api, &text, &from, &to, Glossary::new(glossary, corrections)).await
+        }
+        Command::Serve { port, allow_extension, run_for } => {
+            let translator = match resolve_api(&translation_flags, &env.translation, app_api(Feature::Translation), TRANSLATION_DEFAULTS) {
+                Ok(api) if !api.endpoint.trim().is_empty() && !api.model.trim().is_empty() && api.config_error.is_none() => {
+                    let client = kiku_ai::ChatClient::new(api.to_shared("auto", "auto"), api.key_source());
+                    Some(kiku_bridge::TranslatorHandle {
+                        translator: std::sync::Arc::new(client),
+                        model: api.model.clone(),
+                        // The CLI has no dictionary: the versioned prompt alone, as in `translate`.
+                        glossary: std::sync::Arc::new(|_| Glossary::default()),
+                    })
+                }
+                Ok(_) => None,
+                Err(e) => {
+                    eprintln!("kiku-cli: 翻译设置无效，插件翻译不可用：{e}");
+                    None
+                }
+            };
+            serve::run(serve::ServeJob {
+                port,
+                allow_extensions: allow_extension,
+                token: std::env::var("KIKU_BRIDGE_TOKEN").ok(),
+                run_for,
+                runtime_dir: layout.runtime_dir,
+                models,
+                vad: layout.vad,
+                hotwords,
+                translator,
+            })
+            .await
         }
         Command::Extract { files, text_only, json } => {
             let api = resolve_api(

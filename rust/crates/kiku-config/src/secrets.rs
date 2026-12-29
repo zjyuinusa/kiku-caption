@@ -6,6 +6,8 @@
 //! * speech recognition API (LLM API caption mode): `asr.key` / `asr.endpoint`, with their own
 //!   entropy so a file copied between the two names never decrypts.
 //!
+//! * browser extension pairing token: `bridge.token`, its own entropy.
+//!
 //! * provider profiles: `provider-<id>.url` / `provider-<id>.key`, entropy
 //!   `KikuCaption.Provider.<id>.v1` (a file renamed to another provider never decrypts).
 //!
@@ -16,6 +18,7 @@ use std::path::{Path, PathBuf};
 
 const TRANSLATION_ENTROPY: &[u8] = b"KikuCaption.Translation.ApiKey.v1";
 const ASR_ENTROPY: &[u8] = b"KikuCaption.Asr.ApiKey.v1";
+const BRIDGE_ENTROPY: &[u8] = b"KikuCaption.BrowserBridge.Token.v1";
 
 #[derive(Debug, thiserror::Error)]
 pub enum SecretError {
@@ -174,6 +177,21 @@ impl SecretStore {
         self.asr_endpoint.delete()
     }
 
+    // ----- browser extension pairing token -----
+
+    fn bridge_token(&self) -> Secret {
+        Secret { path: self.dir.join("bridge.token"), entropy: BRIDGE_ENTROPY.into() }
+    }
+
+    /// The pairing token of the browser extension connection, `None` before the first one.
+    pub fn read_bridge_token(&self) -> Result<Option<String>, SecretError> {
+        self.bridge_token().read()
+    }
+
+    pub fn save_bridge_token(&self, token: &str) -> Result<(), SecretError> {
+        self.bridge_token().save_key(token)
+    }
+
     // ----- provider profiles -----
 
     fn provider(&self, id: &str, kind: &str) -> Result<Secret, SecretError> {
@@ -318,4 +336,24 @@ fn decrypts_dotnet_protected_data() {
     let Some(dir) = std::env::var_os("KIKU_DOTNET_SECRET_DIR") else { return };
     let s = SecretStore::new(Path::new(&dir)).unwrap();
     assert_eq!(s.read_api_key().unwrap(), "dotnet-secret");
+}
+
+#[cfg(all(test, windows))]
+mod bridge_token_tests {
+    use super::*;
+
+    #[test]
+    fn bridge_token_round_trips_with_its_own_entropy() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = SecretStore::new(dir.path()).unwrap();
+        assert_eq!(s.read_bridge_token().unwrap(), None);
+        assert!(matches!(s.save_bridge_token(""), Err(SecretError::Empty)));
+        s.save_bridge_token("ABCD-EFGH-JKMN-PQRS-TVWX").unwrap();
+        assert_eq!(s.read_bridge_token().unwrap().as_deref(), Some("ABCD-EFGH-JKMN-PQRS-TVWX"));
+        let cipher = std::fs::read(dir.path().join("bridge.token")).unwrap();
+        assert!(!String::from_utf8_lossy(&cipher).contains("ABCD"), "stored encrypted");
+        // Copied over another secret's name it does not decrypt.
+        std::fs::write(dir.path().join("asr.key"), &cipher).unwrap();
+        assert!(matches!(s.read_asr_api_key(), Err(SecretError::Decrypt)));
+    }
 }

@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "KikuCaption 双语字幕",
+  "short_name": "KikuCaption",
+  "version": "0.1.0",
+  "description": "在视频上显示双语字幕：YouTube 字幕 + 翻译，或用本机的 KikuCaption 识别标签页音频。",
+  "minimum_chrome_version": "116",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvfajLVUHfqHyMn4A7uJixJnVuIZ6GRnoGjsGlUKMHhc1zPbA6oNCelt+RquHMByZ+KcMbAzvKqNSxTb3AH48V4F5J02lddRr4fVxNGbwbB81rpAeft1VHbkiYwpPx9kqy4lBJ2NZZq4iQl7QN620pg8LTAsAEosZUOqbOVwAhTthMMy9Fvn0u5cVs+GjOsP/Q1at0xKX7/XEHPiHVG7gZZBKpXBaSY4Gx4JrIyoOqC3EFoNWPbe/Bkx/ibYyW3VAjg5ga5J2f9UHzFp0pLhFNO2I4SrK7vO1DbNmpF/Zvqizd9/cARYZMXMIsQyrH7F+ZTQgz6h+DHvPzKHW+NjGxwIDAQAB",
+  "permissions": ["storage", "tabCapture", "offscreen", "activeTab", "scripting"],
+  "host_permissions": ["https://www.youtube.com/*", "https://m.youtube.com/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "KikuCaption 双语字幕" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*"],
+      "js": ["yt-main.js"],
+      "world": "MAIN",
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*"],
+      "js": ["overlay.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "commands": {
+    "toggle-overlay": {
+      "suggested_key": { "default": "Alt+Shift+K" },
+      "description": "显示/隐藏双语字幕"
+    },
+    "toggle-tab-audio": {
+      "suggested_key": { "default": "Alt+Shift+L" },
+      "description": "开始/停止识别此标签页的音频"
+    }
+  }
+}

@@ -222,16 +222,14 @@ fn stream_options() -> StreamOptions {
     o
 }
 
-fn load_engine(job: &RealtimeJob) -> Result<Loaded, CliError> {
-    let runtime = SherpaRuntime::load(&job.runtime_dir)?;
-    let version = runtime.version().to_string();
-    let vad_model = job.vad.clone();
-    let vad_runtime = runtime.clone();
-    let silero: VadFactory = Arc::new(move || {
+/// Silero VAD with the app's default parameters (the same detector `realtime` and `serve` use).
+pub(crate) fn silero_factory(runtime: &Arc<SherpaRuntime>, model: PathBuf) -> VadFactory {
+    let runtime = runtime.clone();
+    Arc::new(move || {
         let detector = SileroVad::new(
-            &vad_runtime,
+            &runtime,
             &VadConfig {
-                model: vad_model.clone(),
+                model: model.clone(),
                 threshold: 0.5,
                 min_silence_ms: 500,
                 min_speech_ms: 250,
@@ -240,7 +238,13 @@ fn load_engine(job: &RealtimeJob) -> Result<Loaded, CliError> {
             },
         )?;
         Ok(Box::new(detector) as Box<dyn VoiceActivityDetector>)
-    });
+    })
+}
+
+fn load_engine(job: &RealtimeJob) -> Result<Loaded, CliError> {
+    let runtime = SherpaRuntime::load(&job.runtime_dir)?;
+    let version = runtime.version().to_string();
+    let silero = silero_factory(&runtime, job.vad.clone());
     let speakers = if job.speakers {
         let embedder = SherpaSpeaker::new(
             &runtime,

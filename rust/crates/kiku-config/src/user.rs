@@ -162,7 +162,18 @@ pub struct UserSettings {
     pub voice_pre_roll_ms: u32,
     pub voice_min_hold_ms: u32,
     pub voice_max_hold_seconds: u32,
+    /// The browser extension connection (a WebSocket server on 127.0.0.1). Off by default. The
+    /// pairing token is a DPAPI secret (`secrets\bridge.token`), not stored here.
+    pub browser_bridge_enabled: bool,
+    pub browser_bridge_port: u16,
+    /// Chromium extension IDs allowed to connect (`Origin: chrome-extension://<id>`).
+    pub browser_bridge_extension_ids: Vec<String>,
 }
+
+/// Default port of the browser extension connection (`kiku_bridge::DEFAULT_PORT`).
+pub const BROWSER_BRIDGE_PORT: u16 = 47631;
+/// The bundled extension's ID (`kiku_bridge::EXTENSION_ID`; its manifest pins the key).
+pub const BROWSER_EXTENSION_ID: &str = "hkecogglihmaongcojejjckbpjaembog";
 
 impl Default for UserSettings {
     fn default() -> Self {
@@ -243,6 +254,9 @@ impl Default for UserSettings {
             voice_pre_roll_ms: 300,
             voice_min_hold_ms: 300,
             voice_max_hold_seconds: 60,
+            browser_bridge_enabled: false,
+            browser_bridge_port: BROWSER_BRIDGE_PORT,
+            browser_bridge_extension_ids: vec![BROWSER_EXTENSION_ID.into()],
         }
     }
 }
@@ -339,6 +353,12 @@ impl UserSettings {
         self.voice_pre_roll_ms = self.voice_pre_roll_ms.clamp(*VOICE_PRE_ROLL_MS.start(), *VOICE_PRE_ROLL_MS.end());
         self.voice_min_hold_ms = self.voice_min_hold_ms.clamp(*VOICE_MIN_HOLD_MS.start(), *VOICE_MIN_HOLD_MS.end());
         self.voice_max_hold_seconds = self.voice_max_hold_seconds.clamp(*VOICE_MAX_HOLD_SECONDS.start(), *VOICE_MAX_HOLD_SECONDS.end());
+        if self.browser_bridge_port < 1024 {
+            self.browser_bridge_port = BROWSER_BRIDGE_PORT;
+        }
+        let mut seen = std::collections::HashSet::new();
+        self.browser_bridge_extension_ids
+            .retain(|id| id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b)) && seen.insert(id.clone()));
     }
 }
 
@@ -678,6 +698,43 @@ mod tests {
         assert_eq!(custom.voice_monitor_volume, 0.6);
         assert_eq!((custom.voice_pre_roll_ms, custom.voice_min_hold_ms, custom.voice_max_hold_seconds), (1000, 2000, 5));
         assert!(custom.validate().is_empty());
+    }
+
+    #[test]
+    fn browser_bridge_is_off_by_default_round_trips_and_is_repaired() {
+        let fresh = UserSettings::default();
+        assert!(!fresh.browser_bridge_enabled);
+        assert_eq!(fresh.browser_bridge_port, BROWSER_BRIDGE_PORT);
+        assert_eq!(fresh.browser_bridge_extension_ids, [BROWSER_EXTENSION_ID]);
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = UserSettingsStore::new(dir.path(), dir.path()).unwrap();
+        std::fs::write(store.path(), r#"{"RecognitionLanguage":"ja"}"#).unwrap();
+        let old = store.load().settings;
+        assert!(!old.browser_bridge_enabled, "an older file keeps the connection off");
+        assert_eq!(old.browser_bridge_extension_ids, [BROWSER_EXTENSION_ID]);
+
+        let custom = UserSettings {
+            browser_bridge_enabled: true,
+            browser_bridge_port: 50000,
+            browser_bridge_extension_ids: vec!["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".into()],
+            ..UserSettings::default()
+        };
+        store.save(&custom).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(text.contains("\"BrowserBridgeEnabled\": true") && text.contains("\"BrowserBridgePort\": 50000"), "{text}");
+        let back = store.load().settings;
+        assert_eq!((back.browser_bridge_enabled, back.browser_bridge_port), (true, 50000));
+        assert_eq!(back.browser_bridge_extension_ids, ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]);
+
+        let mut bad = UserSettings {
+            browser_bridge_port: 80,
+            browser_bridge_extension_ids: vec!["nope".into(), BROWSER_EXTENSION_ID.into(), BROWSER_EXTENSION_ID.into()],
+            ..UserSettings::default()
+        };
+        bad.normalize();
+        assert_eq!(bad.browser_bridge_port, BROWSER_BRIDGE_PORT);
+        assert_eq!(bad.browser_bridge_extension_ids, [BROWSER_EXTENSION_ID]);
     }
 
     #[test]

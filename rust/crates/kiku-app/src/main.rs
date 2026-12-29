@@ -2,6 +2,7 @@
 
 mod api_settings;
 mod audio_tools;
+mod bridge;
 mod commands;
 mod host;
 mod i18n;
@@ -52,11 +53,14 @@ fn main() {
             app.manage(state);
             app.manage(voice::VoiceRuntime::default());
             app.manage(minutes::MinutesRuntime::default());
+            app.manage(bridge::BridgeRuntime::default());
             minutes::install(app.handle());
             tray::install(app.handle())?;
             // Not on the main thread: hotkey registration waits for the event loop.
             let voice_app = app.handle().clone();
             tauri::async_runtime::spawn(async move { voice::auto_start(&voice_app).await });
+            let bridge_app = app.handle().clone();
+            tauri::async_runtime::spawn(async move { bridge::auto_start(&bridge_app).await });
             let handle = app.handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
                 handle.state::<AppState>().recover_on_startup()
@@ -166,6 +170,9 @@ fn main() {
             voice::voice_reload,
             voice::voice_status,
             voice::voice_test,
+            bridge::bridge_status,
+            bridge::bridge_configure,
+            bridge::bridge_regenerate_token,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build KikuCaption")
@@ -173,6 +180,7 @@ fn main() {
             if let RunEvent::Exit = event {
                 // Best effort: the process is ending; devices and hotkeys go with it anyway.
                 voice::shutdown(app);
+                bridge::shutdown(app);
             }
             if let RunEvent::ExitRequested { api, .. } = event {
                 let state = app.state::<AppState>();

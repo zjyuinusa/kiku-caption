@@ -1,5 +1,6 @@
 //! Environment facts for the status page and for preflight. A missing tool is a result, not a panic.
-//! FFmpeg is located with the same resolver the recorder uses.
+//! FFmpeg is located with the same resolver the recorder uses (Windows; macOS records with
+//! ScreenCaptureKit and reports the Screen Recording permission instead).
 
 use crate::catalog::{ModelCatalog, ModelCatalogEntry, SILERO_VAD, SPEAKER_CAMPPLUS};
 use kiku_core::CaptionMode;
@@ -160,7 +161,7 @@ impl SherpaRuntimeProbe {
 pub fn probe_sherpa_runtime(directory: &Path) -> SherpaRuntimeProbe {
     let missing = SHERPA_RUNTIME_FILES
         .iter()
-        .filter(|name| !directory.join(name).is_file())
+        .filter(|name| !runtime_file_present(directory, name))
         .map(|name| name.to_string())
         .collect();
     SherpaRuntimeProbe {
@@ -168,6 +169,26 @@ pub fn probe_sherpa_runtime(directory: &Path) -> SherpaRuntimeProbe {
         missing,
         version: runtime_version(directory),
     }
+}
+
+/// `name` exists in `directory`. On macOS/Linux the prebuilt archives may ship onnxruntime only
+/// under a versioned name (`libonnxruntime.1.23.2.dylib`, `libonnxruntime.so.1.23.2`), which the C
+/// API library binds to through its rpath, so any `libonnxruntime*` library counts.
+fn runtime_file_present(directory: &Path, name: &str) -> bool {
+    if directory.join(name).is_file() {
+        return true;
+    }
+    if cfg!(windows) || !name.starts_with("libonnxruntime") {
+        return false;
+    }
+    let suffix = if cfg!(target_os = "macos") { ".dylib" } else { ".so" };
+    std::fs::read_dir(directory).is_ok_and(|entries| {
+        entries.flatten().any(|e| {
+            let n = e.file_name();
+            let n = n.to_string_lossy();
+            n.starts_with("libonnxruntime") && n.contains(suffix) && e.path().is_file()
+        })
+    })
 }
 
 fn runtime_version(directory: &Path) -> Option<String> {
@@ -225,16 +246,20 @@ pub struct EnvironmentFacts {
 }
 
 pub fn check_environment(facts: &EnvironmentFacts, launch_tools: bool) -> Vec<DependencyCheck> {
-    let resolution = resolve::resolve(facts.ffmpeg_configured.as_deref(), &facts.base_dir);
-    let ffmpeg = tool_row(
-        DependencyKind::FFmpeg,
-        "FFmpeg",
-        resolution.ffmpeg.as_deref(),
-        launch_tools,
-        "ffmpeg version ",
-    );
+    let recorder = if kiku_recording::USES_SYSTEM_RECORDER {
+        screen_capture_row(kiku_recording::screen_capture_allowed())
+    } else {
+        let resolution = resolve::resolve(facts.ffmpeg_configured.as_deref(), &facts.base_dir);
+        tool_row(
+            DependencyKind::FFmpeg,
+            "FFmpeg",
+            resolution.ffmpeg.as_deref(),
+            launch_tools,
+            "ffmpeg version ",
+        )
+    };
     let mut checks = vec![
-        ffmpeg,
+        recorder,
         disk_check(&facts.output_directory, facts.minimum_free_gb),
         output_check(&facts.output_directory),
         sqlite_check(&facts.database_path),
@@ -450,6 +475,28 @@ fn tool_row(
     }
 }
 
+/// macOS records with ScreenCaptureKit (no FFmpeg): the row is the Screen Recording permission.
+/// Missing permission is a warning, like a missing FFmpeg on Windows (captions still work).
+fn screen_capture_row(allowed: bool) -> DependencyCheck {
+    DependencyCheck {
+        status: if allowed {
+            EnvironmentCheckStatus::Ok
+        } else {
+            EnvironmentCheckStatus::Warning
+        },
+        detected_version: Some("ScreenCaptureKit".into()),
+        message_code: Some(
+            if allowed {
+                "EnvMsg.ScreenCapture.Ok"
+            } else {
+                "EnvMsg.ScreenCapture.Denied"
+            }
+            .into(),
+        ),
+        ..DependencyCheck::ok(DependencyKind::ScreenCapture, "ScreenCapture")
+    }
+}
+
 fn disk_check(path: &Path, minimum_gb: f64) -> DependencyCheck {
     let free = kiku_storage::free_bytes(path);
     let status = disk_status(free, minimum_gb);
@@ -607,6 +654,29 @@ mod tests {
     }
 
     #[test]
+    fn screen_capture_row_reports_the_permission() {
+        let ok = screen_capture_row(true);
+        assert_eq!((ok.kind, ok.status), (DependencyKind::ScreenCapture, EnvironmentCheckStatus::Ok));
+        assert_eq!(ok.message_code.as_deref(), Some("EnvMsg.ScreenCapture.Ok"));
+        let denied = screen_capture_row(false);
+        assert_eq!(denied.status, EnvironmentCheckStatus::Warning);
+        assert!(!denied.is_required);
+        assert_eq!(denied.message_code.as_deref(), Some("EnvMsg.ScreenCapture.Denied"));
+    }
+
+    #[test]
+    fn the_recorder_row_matches_the_platform() {
+        let dir = tempfile::tempdir().unwrap();
+        let checks = check_environment(&facts(dir.path()), false);
+        let has = |kind| checks.iter().any(|c: &DependencyCheck| c.kind == kind);
+        if cfg!(target_os = "macos") {
+            assert!(has(DependencyKind::ScreenCapture) && !has(DependencyKind::FFmpeg));
+        } else {
+            assert!(has(DependencyKind::FFmpeg) && !has(DependencyKind::ScreenCapture));
+        }
+    }
+
+    #[test]
     fn recording_only_skips_speech_and_sqlite_opens() {
         let dir = tempfile::tempdir().unwrap();
         let facts = EnvironmentFacts {
@@ -718,6 +788,16 @@ mod tests {
             .status,
             EnvironmentCheckStatus::Missing
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_versioned_onnxruntime_dylib_counts() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("libsherpa-onnx-c-api.dylib"), b"lib").unwrap();
+        assert_eq!(probe_sherpa_runtime(dir.path()).missing, ["libonnxruntime.dylib"]);
+        std::fs::write(dir.path().join("libonnxruntime.1.23.2.dylib"), b"lib").unwrap();
+        assert!(probe_sherpa_runtime(dir.path()).is_complete());
     }
 
     #[test]

@@ -1,0 +1,315 @@
+# KikuCaption on macOS: every crate of the Rust workspace must build and pass its tests.
+# Each crate is tried on its own so one failure does not hide the rest; the job fails if any
+# crate fails. Results go to the job summary and to one error annotation per failing crate.
+name: KikuCaption macOS
+
+on:
+  push:
+    branches: [macos]
+  workflow_dispatch:
+
+concurrency:
+  group: kikucaption-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  crates:
+    # arm64 is the main target; the Intel job also covers x86_64 and still reports when arm64
+    # runners are short (GitHub sometimes cannot acquire one at all).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    # An arm64 runner GitHub cannot acquire must not make the run red; its result still shows on the job.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rust/ui/package-lock.json
+
+      # kiku-app embeds the built UI at compile time.
+      - name: UI
+        working-directory: rust/ui
+        run: |
+          npm ci
+          npm run check
+          npm run build
+
+      - name: Check and test each crate
+        shell: bash
+        run: |
+          set +e
+          crates="kiku-core kiku-config kiku-storage kiku-ai kiku-sherpa kiku-speech kiku-ctc kiku-audio kiku-recording kiku-components kiku-voice kiku-cli kiku-app"
+          failed=0
+          # One annotation per failing crate; the message keeps several lines (%0A) so the whole
+          # error list is readable from the check-run annotations API without downloading logs.
+          annotate() { # title, file with lines
+            local msg
+            msg=$(head -c 3500 "$2" | sed -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
+            echo "::error title=$1::$msg"
+          }
+          echo "| crate | check | test |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          for c in $crates; do
+            echo "::group::$c"
+            cargo check -p "$c" --all-targets --message-format short > "check-$c.log" 2>&1
+            check=$?
+            cat "check-$c.log"
+            test_result="-"
+            if [ $check -eq 0 ]; then
+              check_result="ok"
+              cargo test -p "$c" > "test-$c.log" 2>&1
+              if [ $? -eq 0 ]; then
+                test_result="ok ($(grep -Eo '[0-9]+ passed' "test-$c.log" | awk '{s+=$1} END {print s+0}') passed)"
+              else
+                test_result="FAILED"
+                failed=1
+                # Failing test names, panic messages with their location, and compile errors.
+                { grep -E "^test .* FAILED$" "test-$c.log"; grep -E -A4 "panicked at" "test-$c.log"; grep -E -A2 "^error(\[|:)" "test-$c.log"; } | head -80 > "ann-$c.txt"
+                annotate "$c test" "ann-$c.txt"
+              fi
+              tail -40 "test-$c.log"
+            else
+              check_result="FAILED"
+              failed=1
+              grep -E ': error(\[[A-Z0-9]+\])?:|^error' "check-$c.log" | sort -u | head -40 > "ann-$c.txt"
+              annotate "$c check" "ann-$c.txt"
+            fi
+            echo "::endgroup::"
+            echo "| $c | $check_result | $test_result |" >> "$GITHUB_STEP_SUMMARY"
+            echo "RESULT $c check=$check_result test=$test_result"
+          done
+          exit $failed
+
+      # The real sherpa-onnx runtime for macOS (official osx-arm64/x64 release, SHA-256 checked): it
+      # must load and report the pinned version. No models are downloaded.
+      - name: sherpa-onnx runtime loads
+        if: success() || failure()
+        shell: bash
+        run: |
+          bash ../scripts/fetch-sherpa-onnx.sh   # osx-arm64 or osx-x64 from uname
+          files=$(ls -l ../tools/sherpa-onnx | tail -n +2 | awk '{print $1, $9, $10, $11}' | tr '\n' ';')
+          echo "::notice title=sherpa-onnx runtime files::$files"
+          KIKU_SHERPA_REAL=1 cargo test -p kiku-sherpa --test real runtime_reports_pinned_version -- --exact --nocapture 2>&1 | tee sherpa-real.log
+          status=${PIPESTATUS[0]}
+          if [ $status -ne 0 ]; then
+            msg=$(grep -E "panicked|error|Error|FAILED" sherpa-real.log | head -20 | sed -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
+            echo "::error title=sherpa-onnx runtime::$msg"
+          fi
+          exit $status
+
+      # ScreenCaptureKit: without the Screen Recording permission (usual on hosted runners) the
+      # recorder must refuse cleanly; with it, a real 2 s recording must be complete. Say which.
+      - name: ScreenCaptureKit smoke
+        if: success() || failure()
+        shell: bash
+        run: |
+          set +e   # bash -e would stop before the annotation below
+          cargo test -p kiku-recording --test mac_capture -- --nocapture --test-threads=1 > sck.log 2>&1
+          status=$?
+          cat sck.log
+          # ASCII only (BSD cut counts bytes and could split a UTF-8 character, which drops the annotation).
+          out=$(grep -oE "SCK .*|^test .* FAILED$|panicked at.*|^error.*" sck.log | head -6 | LC_ALL=C tr -cd '\11\12\40-\176' | cut -c1-700 | sed -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
+          { echo "### ScreenCaptureKit smoke (${{ matrix.os }})"; echo '```'; grep -E "SCK |^test " sck.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ $status -eq 0 ]; then
+            echo "::notice title=ScreenCaptureKit (${{ matrix.os }})::$out"
+          else
+            echo "::error title=ScreenCaptureKit (${{ matrix.os }})::$out"
+          fi
+          exit $status
+
+      # Tests that need a usable login Keychain skip themselves when there is none; say which way
+      # it went (passing tests' output is captured by cargo, so ask for it explicitly).
+      - name: Keychain tests ran or skipped
+        if: success() || failure()
+        shell: bash
+        run: |
+          out=$(cargo test -p kiku-config dpapi -- --nocapture 2>&1 | grep -E "skipped|^test .*(ok|FAILED)$" | tr '\n' ';')
+          echo "::notice title=Keychain tests::$out"
+
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crate-logs-${{ matrix.os }}
+          path: rust/*.log
+          retention-days: 14
+
+  # KikuCaption.app / .dmg. Runs after the crate jobs unless one of them failed (an arm64 runner
+  # GitHub could not acquire, i.e. a cancelled leg, does not block packaging).
+  # macos-15-intel builds the universal app (arm64 + x86_64; Intel runners are reliably acquired, so
+  # an Apple silicon dmg exists on every run; its arm64 slice is signed and checked but cannot be
+  # executed there). macos-latest (arm64, when GitHub acquires one) builds an arm64-only app and runs
+  # the self-check and launch test natively on Apple silicon.
+  package:
+    needs: crates
+    if: ${{ !cancelled() && needs.crates.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            target: universal-apple-darwin
+            arch: universal
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target == 'universal-apple-darwin' && 'aarch64-apple-darwin,x86_64-apple-darwin' || matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: package-${{ matrix.target }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rust/ui/package-lock.json
+
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          v=$(awk -F'"' '/^\[workspace.package\]/{p=1} p && /^version *=/{print $2; exit}' rust/Cargo.toml)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      # UI build, tauri build, runtime into Contents/Frameworks, ad-hoc signature with the hardened
+      # runtime, codesign/otool/self-check checks, zip + dmg (all in the script).
+      - name: Package
+        shell: bash
+        run: |
+          bash scripts/package-macos.sh ${{ matrix.target }} 2>&1 | tee package.log
+          status=${PIPESTATUS[0]}
+          if [ $status -ne 0 ]; then
+            # Logs need a login to read; the annotation does not.
+            msg=$(grep -v '^\s*Compiling ' package.log | tail -n 45 | cut -c1-300 | sed -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
+            echo "::error title=package (${{ matrix.arch }})::$msg"
+          fi
+          # The bundle's Mach-O listing (deps / rpaths) is short; keep it readable without logs too.
+          echo "::notice title=macho ${{ matrix.arch }}::$(grep -E '^-- |^   (dep|rpath) |C API links' package.log | head -40 | tr '\n' ';')"
+          exit $status
+
+      # The real app starts (window server is available on the hosted runners) and is still running
+      # after 15 s; then it is stopped. Its log is shown for diagnosis.
+      - name: Launch smoke test
+        shell: bash
+        run: |
+          app=publish/macos/KikuCaption.app
+          "$app/Contents/MacOS/KikuCaption" > launch.log 2>&1 &
+          pid=$!
+          sleep 15
+          if kill -0 $pid 2>/dev/null; then
+            echo "still running after 15 s"; kill $pid; wait $pid 2>/dev/null || true; status=0
+          else
+            wait $pid; echo "exited early with $?"; status=1
+          fi
+          cat launch.log
+          logs="$HOME/Library/Application Support/KikuCaption/logs"
+          ls -la "$logs" 2>/dev/null && tail -n 40 "$logs"/* 2>/dev/null || true
+          if [ $status -ne 0 ]; then
+            msg=$(tail -n 30 launch.log | sed -e 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
+            echo "::error title=launch (${{ matrix.arch }})::$msg"
+          fi
+          exit $status
+
+      - name: Summary
+        shell: bash
+        run: |
+          out=publish/macos
+          {
+            echo "### KikuCaption ${{ steps.version.outputs.version }} macOS ${{ matrix.arch }}"
+            echo '```'
+            ls -l "$out"
+            echo
+            (cd "$out/KikuCaption.app" && find Contents -type f -exec ls -l {} \; | awk '{print $5, $9}')
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          files=$(cd "$out" && ls -l *.dmg *.zip | awk '{print $9 " " $5}' | tr '\n' ';')
+          tree=$(cd "$out/KikuCaption.app" && find Contents -type f -exec ls -l {} \; | awk '{print $5, $9}' | tr '\n' ';')
+          echo "::notice title=package ${{ matrix.arch }}::$files"
+          echo "::notice title=bundle ${{ matrix.arch }}::$tree"
+          echo "::notice title=self-check ${{ matrix.arch }}::$(grep -E 'sherpa-onnx .* from|^\[' package.log | tr '\n' ';')"
+
+      # Notarization (needs an Apple Developer account; not set up yet). With these repository
+      # secrets, import the certificate before "Package" and sign with it, then notarize here:
+      #   APPLE_CERTIFICATE (base64 .p12 "Developer ID Application"), APPLE_CERTIFICATE_PASSWORD,
+      #   KEYCHAIN_PASSWORD, APPLE_SIGNING_IDENTITY ("Developer ID Application: Name (TEAMID)"),
+      #   APPLE_ID, APPLE_PASSWORD (app-specific password), APPLE_TEAM_ID.
+      # - name: Import signing certificate          # (place before "Package")
+      #   env:
+      #     APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      #     APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      #     KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+      #   run: |
+      #     kc=$RUNNER_TEMP/signing.keychain-db
+      #     echo "$APPLE_CERTIFICATE" | base64 --decode > $RUNNER_TEMP/cert.p12
+      #     security create-keychain -p "$KEYCHAIN_PASSWORD" $kc
+      #     security set-keychain-settings -lut 21600 $kc
+      #     security unlock-keychain -p "$KEYCHAIN_PASSWORD" $kc
+      #     security import $RUNNER_TEMP/cert.p12 -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k $kc
+      #     security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" $kc
+      #     security list-keychains -d user -s $kc $(security list-keychains -d user | tr -d '"')
+      #     rm $RUNNER_TEMP/cert.p12
+      #   (and give "Package" env KIKU_SIGN_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }})
+      # - name: Notarize and staple
+      #   env:
+      #     APPLE_ID: ${{ secrets.APPLE_ID }}
+      #     APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+      #     APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      #   run: |
+      #     dmg=publish/macos/KikuCaption-${{ steps.version.outputs.version }}-macos-${{ matrix.arch }}.dmg
+      #     xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+      #     xcrun stapler staple "$dmg"
+      #     spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+
+      - name: Upload dmg
+        uses: actions/upload-artifact@v4
+        with:
+          name: KikuCaption-${{ steps.version.outputs.version }}-macos-${{ matrix.arch }}.dmg
+          path: publish/macos/KikuCaption-${{ steps.version.outputs.version }}-macos-${{ matrix.arch }}.dmg
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload app zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: KikuCaption-${{ steps.version.outputs.version }}-macos-${{ matrix.arch }}.app.zip
+          path: publish/macos/KikuCaption-${{ steps.version.outputs.version }}-macos-${{ matrix.arch }}.app.zip
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-logs-${{ matrix.arch }}
+          path: |
+            package.log
+            launch.log
+          retention-days: 14

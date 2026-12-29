@@ -30,11 +30,61 @@ impl std::fmt::Display for StartupError {
 }
 impl std::error::Error for StartupError {}
 
-fn main() {
-    let base = std::env::current_exe()
+/// The app folder: `appsettings.json`, `logs`, `models`, and the default `Meetings` output live here.
+/// It is the executable's folder (portable layout), except inside a macOS `.app` bundle, whose
+/// `Contents/MacOS` is read-only once signed: there it is `~/Library/Application Support/KikuCaption`.
+fn app_base_dir() -> std::path::PathBuf {
+    let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(std::path::PathBuf::from))
         .unwrap_or_else(|| std::path::PathBuf::from("."));
+    #[cfg(target_os = "macos")]
+    if exe_dir.ends_with("Contents/MacOS") {
+        let dir = kiku_config::user_data_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        return dir;
+    }
+    exe_dir
+}
+
+/// `--version`, and `--self-check`: loads the sherpa-onnx runtime the app would use (inside a
+/// `.app`, the one in `Contents/Frameworks`) and reports it, without opening a window. Packaging
+/// runs it on the signed bundle to prove the bundled libraries load under its signature.
+fn command_line_mode() -> Option<i32> {
+    let arg = std::env::args().nth(1)?;
+    let version = env!("CARGO_PKG_VERSION");
+    match arg.as_str() {
+        "--version" => {
+            println!("KikuCaption {version}");
+            Some(0)
+        }
+        "--self-check" => {
+            let dir = kiku_sherpa::SherpaRuntime::app_dir(&app_base_dir());
+            match kiku_sherpa::SherpaRuntime::load(&dir) {
+                Ok(rt) => {
+                    println!(
+                        "KikuCaption {version}: sherpa-onnx {} (onnxruntime {}) from {}",
+                        rt.version(),
+                        rt.onnxruntime_version(),
+                        dir.display()
+                    );
+                    Some(0)
+                }
+                Err(e) => {
+                    eprintln!("KikuCaption {version}: {e}");
+                    Some(1)
+                }
+            }
+        }
+        _ => None,
+    }
+}
+
+fn main() {
+    if let Some(code) = command_line_mode() {
+        std::process::exit(code);
+    }
+    let base = app_base_dir();
     let retention = kiku_config::AppConfig::load(&base.join("appsettings.json"))
         .map(|c| c.storage.log_retention_days)
         .unwrap_or(14);

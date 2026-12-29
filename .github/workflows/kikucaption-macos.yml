@@ -28,7 +28,7 @@ jobs:
       run:
         working-directory: rust
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -36,7 +36,7 @@ jobs:
         with:
           workspaces: rust
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -144,7 +144,7 @@ jobs:
 
       - name: Logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: crate-logs-${{ matrix.os }}
           path: rust/*.log
@@ -173,7 +173,7 @@ jobs:
     continue-on-error: ${{ matrix.os == 'macos-latest' }}
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -184,7 +184,7 @@ jobs:
           workspaces: rust
           key: package-${{ matrix.target }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -287,7 +287,7 @@ jobs:
       #     spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
 
       - name: Upload dmg
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: KikuCaption-${{ steps.version.outputs.version }}-macos-${{ matrix.arch }}.dmg
           path: publish/macos/KikuCaption-${{ steps.version.outputs.version }}-macos-${{ matrix.arch }}.dmg
@@ -296,7 +296,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload app zip
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: KikuCaption-${{ steps.version.outputs.version }}-macos-${{ matrix.arch }}.app.zip
           path: publish/macos/KikuCaption-${{ steps.version.outputs.version }}-macos-${{ matrix.arch }}.app.zip
@@ -306,7 +306,7 @@ jobs:
 
       - name: Logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: package-logs-${{ matrix.arch }}
           path: |

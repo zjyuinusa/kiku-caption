@@ -22,7 +22,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repo = Resolve-Path "$PSScriptRoot/.."
-$version = "0.1.0"
+$version = "0.0.1"
 $target = "x86_64-pc-windows-gnu"
 $recordingOnly = $Edition -eq "RecordingOnly"
 $editionTag = if ($recordingOnly) { "recordingonly" } else { "full" }

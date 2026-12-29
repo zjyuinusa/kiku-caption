@@ -1989,7 +1989,7 @@ dependencies = [
 
 [[package]]
 name = "kiku-ai"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -2016,7 +2016,7 @@ dependencies = [
 
 [[package]]
 name = "kiku-app"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "base64 0.22.1",
  "kiku-ai",
@@ -2049,7 +2049,7 @@ dependencies = [
 
 [[package]]
 name = "kiku-audio"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "hound",
  "serde",
@@ -2062,7 +2062,7 @@ dependencies = [
 
 [[package]]
 name = "kiku-cli"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "clap",
  "kiku-ai",
@@ -2083,7 +2083,7 @@ dependencies = [
 
 [[package]]
 name = "kiku-components"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "async-trait",
  "bzip2",
@@ -2106,7 +2106,7 @@ dependencies = [
 
 [[package]]
 name = "kiku-config"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "chrono",
  "kiku-core",
@@ -2121,7 +2121,7 @@ dependencies = [
 
 [[package]]
 name = "kiku-core"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "chrono",
  "serde",
@@ -2133,7 +2133,7 @@ dependencies = [
 
 [[package]]
 name = "kiku-ctc"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "kiku-core",
  "kiku-sherpa",
@@ -2146,7 +2146,7 @@ dependencies = [
 
 [[package]]
 name = "kiku-recording"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "base64 0.22.1",
  "kiku-audio",
@@ -2162,7 +2162,7 @@ dependencies = [
 
 [[package]]
 name = "kiku-sherpa"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "kiku-core",
  "kiku-speech",
@@ -2174,7 +2174,7 @@ dependencies = [
 
 [[package]]
 name = "kiku-speech"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "async-trait",
  "kiku-config",
@@ -2191,7 +2191,7 @@ dependencies = [
 
 [[package]]
 name = "kiku-storage"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "chrono",
  "kiku-core",
@@ -2207,7 +2207,7 @@ dependencies = [
 
 [[package]]
 name = "kiku-voice"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",

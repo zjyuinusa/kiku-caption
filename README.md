@@ -1,10 +1,12 @@
 # KikuCaption
 
+简体中文 | [English](README.en.md)
+
 KikuCaption 是一款面向 Windows 11 的本地会议录制与实时字幕工具，主要用于 Microsoft Teams、线上培训、技术说明会和本地媒体回放。
 
 它可以同时录制屏幕、系统声音和麦克风。实时字幕有两种模式：本机模型（sherpa-onnx，默认；每种语言可选离线模型——省 CPU、更准，约每秒刷新——或流式模型——边说边出字，需要较强的 CPU），或把语音片段发给公司提供的多模态 LLM API。翻译和会议要点仍走 OpenAI 兼容 API。
 
-> 程序使用 Rust（Tauri 2 + Svelte）实现，源码位于 `rust/`，主程序约 11 MB、发布包 zip 约 14 MB。
+> 程序使用 Rust（Tauri 2 + Svelte）实现，源码位于 `rust/`，主程序约 11 MB、发布包 zip 约 19 MB。
 > 旧版本留下的设置、API Key、词典、会议数据库与会议文件可直接沿用。开发说明见 [`docs/Rust.md`](docs/Rust.md)。
 
 ## 主要功能

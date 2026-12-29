@@ -1,0 +1,477 @@
+{
+ "model": "sherpa-onnx-streaming-paraformer-bilingual-zh-en (paraformer, lang=auto)",
+ "segments_file": "data/segments_zh_meeting.json",
+ "threads": 4,
+ "chunk_sec": 0.1,
+ "load_sec": 1.33,
+ "occupancy": 0.056,
+ "decode_call_sec": {
+  "mean": 0.032,
+  "p50": 0.031,
+  "p90": 0.04,
+  "max": 0.054
+ },
+ "first_caption_sec": {
+  "mean": 0.725,
+  "p50": 0.829,
+  "p90": 0.835,
+  "max": 1.153
+ },
+ "live_lag_sec": {
+  "mean": 0.113,
+  "p50": 0.06,
+  "p90": 0.29,
+  "max": 0.539
+ },
+ "final_latency_from_speech_end_sec": {
+  "mean": 0.48,
+  "p50": 0.561,
+  "p90": 0.593,
+  "max": 0.595
+ },
+ "peak_rss_mb": 0,
+ "hypothesis": "其实有好多的老年人他们是呃出门是特别不方便的但是呢天也冷了然后我们就是想到了一个这样的方案就是我们可以他在嗯他在网上或者是孩子们在网上给他们订菜完了以后呢我们就是附近的三十公里或者是二十公里以内的免费呃给这个把这个菜呢给它送到家里去呃方便他去嗯那个什么那个使用去嗯然后还还有一个就是我们这个呃超市的话我们针对于超市有一些促销的产品比如说每天呢我们超市中有一款两款或者是三款的特价菜就是摆放到这个嗯需要有一些那个宣传呃放到那个超市的门口哦比如说我们菜品区里面有呃三种蔬菜是呃低于市场价的我们专门针针对出来两三种菜就是我们是比如说市场的土豆是一块钱然后在我们超市里面土豆就可以卖到好呃六毛钱一斤呃然后就是他进超市买菜他可能想想买到一些便宜的东西其实他买菜也不一定非得买土豆儿他可可需要别的东西西其他的东西这样就是他买完豆儿还可以买别的东些然后其他的菜他可能也需要然后就是一个捆绑是算算是一个看不见的捆绑式的一一个销售吧嗯然后然后那个呃他就是可以呃对对于这些人群呀人群的不红然后价格的不同呃从这方面下手然后让呃更多的人走进我们的超市完了以后呢发现那个超市有好多这个他需要的东西然后不需要的东西他有可能也是也可能说啊今天来了就买了吧然后就是促进他的销售吧算是嗯我先想到的就有这么多我先说这么多吧看大家有什么需要说的没嗯那我说我这个蛋糕蛋糕店这里这块儿嗯我想说的就因为是蛋糕嘛就是糕点之类的然后就是嗯需要的人群肯定就是嗯小孩儿还有老人还有这大学生什么的都会嗯都会就是有需嗯嗯首先从这个咱们这个店面的装修我感觉就是呃必须要整洁干净嗯可以就是分为两个部分就是前厅和嗯厨房前厅就是接待顾客定做蛋糕嗯就是嗯 d i y 蛋糕制作嗯就这些地方然后还有就是琴婷也可设立一个高点销售区然后形成一个井然有序的这种店面就是给顾客一种那种轻松轻松就是比较这种这种氛围吧从装修上就是要就是这种还是要以这种淡黄粉红淡紫色主为主嗯就是营造一种温馨的感觉嗯比如说在店内干点儿一些粘贴一些这种制作蛋糕的这个过制作蛋糕过程的这个照片啦啊还有这些嗯就是很温馨的一些场景什么的就是可以起到起到一个很好的宣传效果嗯还有就是嗯咱可以就是促进就是这个打折优惠就每次就是不同种类的蛋糕嗯不不限一种就是让顾客有机会品尝到店内的每种蛋糕就是比如说在嗯节日期间有优你比如说买大大蛋糕送小蛋糕也可以办理这个优惠机积分卡嗯嗯还有就是这个嗯这这个蛋糕店的这个人群分类就是呃一方面就是这个学校的在线在校学生嗯就是年级吧就是十八到二十六左右吧嗯嗯呃主要就是他们的就是经济来源来自于父母嘛嗯就是销售肯定就是不会太贵的这种商品",
+ "segments_detail": [
+  {
+   "id": 0,
+   "start": 0.166,
+   "end": 15.196,
+   "first_caption": 0.566,
+   "final_latency": 0.157,
+   "live_lag_mean": 0.032,
+   "updates": 25,
+   "final": {
+    "text": "其实有好多的老年人他们是呃出门是特别不方便的但是呢天也冷了然后我们就是想到了一个这样的方案就是我们可以他在嗯他在网上或者是孩子们在网上给他们订菜"
+   }
+  },
+  {
+   "id": 1,
+   "start": 15.686,
+   "end": 32.796,
+   "first_caption": 0.83,
+   "final_latency": 0.158,
+   "live_lag_mean": 0.036,
+   "updates": 28,
+   "final": {
+    "text": "完了以后呢我们就是附近的三十公里或者是二十公里以内的免费呃给这个把这个菜呢给它送到家里去呃方便他去嗯那个什么那个使用去嗯然后还还有一个就是我们这个"
+   }
+  },
+  {
+   "id": 2,
+   "start": 32.796,
+   "end": 49.596,
+   "first_caption": 0.831,
+   "final_latency": 0.168,
+   "live_lag_mean": 0.036,
+   "updates": 28,
+   "final": {
+    "text": "呃超市的话我们针对于超市有一些促销的产品比如说每天呢我们超市中有一款两款或者是三款的特价菜就是摆放到这个嗯需要有一些那个宣传呃放到那个超市的门口"
+   }
+  },
+  {
+   "id": 3,
+   "start": 49.67,
+   "end": 65.98,
+   "first_caption": 0.231,
+   "final_latency": 0.185,
+   "live_lag_mean": 0.038,
+   "updates": 28,
+   "final": {
+    "text": "哦比如说我们菜品区里面有呃三种蔬菜是呃低于市场价的我们专门针针对出来两三种菜就是我们是比如说市场的土豆是一块钱然后在我们超市里面土豆就可以卖到"
+   }
+  },
+  {
+   "id": 4,
+   "start": 66.086,
+   "end": 82.492,
+   "first_caption": 0.232,
+   "final_latency": 0.165,
+   "live_lag_mean": 0.033,
+   "updates": 28,
+   "final": {
+    "text": "好呃六毛钱一斤呃然后就是他进超市买菜他可能想想买到一些便宜的东西其实他买菜也不一定非得买土豆儿他可可需要别的东西西其他的东西这样就是他买完豆儿还可以买别的东"
+   }
+  },
+  {
+   "id": 5,
+   "start": 82.492,
+   "end": 99.196,
+   "first_caption": 0.234,
+   "final_latency": 0.16,
+   "live_lag_mean": 0.039,
+   "updates": 27,
+   "final": {
+    "text": "些然后其他的菜他可能也需要然后就是一个捆绑是算算是一个看不见的捆绑式的一一个销售吧嗯然后然后那个呃他就是可以呃对对于这些人群呀人群的不"
+   }
+  },
+  {
+   "id": 6,
+   "start": 99.558,
+   "end": 115.292,
+   "first_caption": 0.234,
+   "final_latency": 0.17,
+   "live_lag_mean": 0.038,
+   "updates": 27,
+   "final": {
+    "text": "红然后价格的不同呃从这方面下手然后让呃更多的人走进我们的超市完了以后呢发现那个超市有好多这个他需要的东西然后不需要的东西他有可能也是也可能说啊今天来了就买了吧"
+   }
+  },
+  {
+   "id": 7,
+   "start": 115.782,
+   "end": 118.892,
+   "first_caption": 0.234,
+   "final_latency": 0.561,
+   "live_lag_mean": 0.117,
+   "updates": 6,
+   "final": {
+    "text": "然后就是促进他的销售吧算是嗯"
+   }
+  },
+  {
+   "id": 8,
+   "start": 119.782,
+   "end": 122.892,
+   "first_caption": 0.829,
+   "final_latency": 0.564,
+   "live_lag_mean": 0.132,
+   "updates": 5,
+   "final": {
+    "text": "我先想到的就有这么多我先说这么多吧"
+   }
+  },
+  {
+   "id": 9,
+   "start": 123.558,
+   "end": 125.388,
+   "first_caption": 0.832,
+   "final_latency": 0.571,
+   "live_lag_mean": 0.202,
+   "updates": 3,
+   "final": {
+    "text": "看大家有什么需要说的没"
+   }
+  },
+  {
+   "id": 10,
+   "start": 129.574,
+   "end": 131.276,
+   "first_caption": 0.829,
+   "final_latency": 0.595,
+   "live_lag_mean": 0.21,
+   "updates": 3,
+   "final": {
+    "text": "嗯那我说"
+   }
+  },
+  {
+   "id": 11,
+   "start": 131.878,
+   "end": 133.772,
+   "first_caption": 0.827,
+   "final_latency": 0.593,
+   "live_lag_mean": 0.207,
+   "updates": 3,
+   "final": {
+    "text": "我这个蛋糕"
+   }
+  },
+  {
+   "id": 12,
+   "start": 134.278,
+   "end": 138.7,
+   "first_caption": 0.829,
+   "final_latency": 0.549,
+   "live_lag_mean": 0.033,
+   "updates": 7,
+   "final": {
+    "text": "蛋糕店这里这块儿嗯我想说的就"
+   }
+  },
+  {
+   "id": 13,
+   "start": 139.27,
+   "end": 151.692,
+   "first_caption": 0.831,
+   "final_latency": 0.556,
+   "live_lag_mean": 0.034,
+   "updates": 19,
+   "final": {
+    "text": "因为是蛋糕嘛就是糕点之类的然后就是嗯需要的人群肯定就是嗯小孩儿还有老人还有这大学生什么的都会"
+   }
+  },
+  {
+   "id": 14,
+   "start": 152.486,
+   "end": 154.7,
+   "first_caption": 0.236,
+   "final_latency": 0.558,
+   "live_lag_mean": 0.037,
+   "updates": 4,
+   "final": {
+    "text": "嗯都会就是有需"
+   }
+  },
+  {
+   "id": 15,
+   "start": 155.078,
+   "end": 155.692,
+   "first_caption": 1.153,
+   "final_latency": 0.577,
+   "live_lag_mean": 0.539,
+   "updates": 1,
+   "final": {
+    "text": "嗯"
+   }
+  },
+  {
+   "id": 16,
+   "start": 156.07,
+   "end": 165.1,
+   "first_caption": 0.828,
+   "final_latency": 0.548,
+   "live_lag_mean": 0.033,
+   "updates": 13,
+   "final": {
+    "text": "嗯首先从这个咱们这个店面的装修我感觉就是呃必须要整洁干净嗯"
+   }
+  },
+  {
+   "id": 17,
+   "start": 166.182,
+   "end": 169.9,
+   "first_caption": 0.831,
+   "final_latency": 0.56,
+   "live_lag_mean": 0.119,
+   "updates": 6,
+   "final": {
+    "text": "可以就是分为两个部分就是前厅和"
+   }
+  },
+  {
+   "id": 18,
+   "start": 170.278,
+   "end": 178.476,
+   "first_caption": 0.828,
+   "final_latency": 0.595,
+   "live_lag_mean": 0.07,
+   "updates": 14,
+   "final": {
+    "text": "嗯厨房前厅就是接待顾客定做蛋糕嗯就是嗯 d i y 蛋糕制作"
+   }
+  },
+  {
+   "id": 19,
+   "start": 178.982,
+   "end": 181.484,
+   "first_caption": 0.829,
+   "final_latency": 0.567,
+   "live_lag_mean": 0.161,
+   "updates": 4,
+   "final": {
+    "text": "嗯就这些地方然后"
+   }
+  },
+  {
+   "id": 20,
+   "start": 181.862,
+   "end": 183.276,
+   "first_caption": 0.829,
+   "final_latency": 0.58,
+   "live_lag_mean": 0.031,
+   "updates": 2,
+   "final": {
+    "text": "还有就是"
+   }
+  },
+  {
+   "id": 21,
+   "start": 184.166,
+   "end": 185.292,
+   "first_caption": 0.842,
+   "final_latency": 0.571,
+   "live_lag_mean": 0.294,
+   "updates": 2,
+   "final": {
+    "text": "琴婷也可"
+   }
+  },
+  {
+   "id": 22,
+   "start": 185.766,
+   "end": 196.396,
+   "first_caption": 0.835,
+   "final_latency": 0.561,
+   "live_lag_mean": 0.06,
+   "updates": 18,
+   "final": {
+    "text": "设立一个高点销售区然后形成一个井然有序的这种店面就是给顾客一种那种轻松轻松就是比较"
+   }
+  },
+  {
+   "id": 23,
+   "start": 198.278,
+   "end": 208.684,
+   "first_caption": 0.832,
+   "final_latency": 0.571,
+   "live_lag_mean": 0.034,
+   "updates": 17,
+   "final": {
+    "text": "这种这种氛围吧从装修上就是要就是这种还是要以这种淡黄粉红淡紫色主为主"
+   }
+  },
+  {
+   "id": 24,
+   "start": 209.766,
+   "end": 217.58,
+   "first_caption": 0.829,
+   "final_latency": 0.576,
+   "live_lag_mean": 0.082,
+   "updates": 11,
+   "final": {
+    "text": "嗯就是营造一种温馨的感觉嗯比如说在店内干点儿一些粘贴一些这种"
+   }
+  },
+  {
+   "id": 25,
+   "start": 218.086,
+   "end": 225.996,
+   "first_caption": 0.835,
+   "final_latency": 0.551,
+   "live_lag_mean": 0.033,
+   "updates": 12,
+   "final": {
+    "text": "制作蛋糕的这个过制作蛋糕过程的这个照片啦啊还有这些嗯"
+   }
+  },
+  {
+   "id": 26,
+   "start": 226.758,
+   "end": 229.9,
+   "first_caption": 0.83,
+   "final_latency": 0.553,
+   "live_lag_mean": 0.114,
+   "updates": 6,
+   "final": {
+    "text": "就是很温馨的一些场景什么的"
+   }
+  },
+  {
+   "id": 27,
+   "start": 230.374,
+   "end": 233.772,
+   "first_caption": 0.83,
+   "final_latency": 0.592,
+   "live_lag_mean": 0.12,
+   "updates": 6,
+   "final": {
+    "text": "就是可以起到起到一个很好的宣传效果"
+   }
+  },
+  {
+   "id": 28,
+   "start": 234.374,
+   "end": 234.988,
+   "first_caption": 1.15,
+   "final_latency": 0.562,
+   "live_lag_mean": 0.536,
+   "updates": 1,
+   "final": {
+    "text": "嗯"
+   }
+  },
+  {
+   "id": 29,
+   "start": 236.262,
+   "end": 237.58,
+   "first_caption": 0.83,
+   "final_latency": 0.575,
+   "live_lag_mean": 0.29,
+   "updates": 2,
+   "final": {
+    "text": "还有就是"
+   }
+  },
+  {
+   "id": 30,
+   "start": 238.182,
+   "end": 255.484,
+   "first_caption": 0.829,
+   "final_latency": 0.168,
+   "live_lag_mean": 0.034,
+   "updates": 27,
+   "final": {
+    "text": "嗯咱可以就是促进就是这个打折优惠就每次就是不同种类的蛋糕嗯不不限一种就是让顾客有机会品尝到店内的每种蛋糕就是比如说在嗯节日期间有优"
+   }
+  },
+  {
+   "id": 31,
+   "start": 255.686,
+   "end": 262.572,
+   "first_caption": 0.829,
+   "final_latency": 0.583,
+   "live_lag_mean": 0.031,
+   "updates": 11,
+   "final": {
+    "text": "你比如说买大大蛋糕送小蛋糕也可以办理这个优惠机积分卡嗯"
+   }
+  },
+  {
+   "id": 32,
+   "start": 264.07,
+   "end": 266.092,
+   "first_caption": 0.83,
+   "final_latency": 0.555,
+   "live_lag_mean": 0.034,
+   "updates": 3,
+   "final": {
+    "text": "嗯还有就是这个"
+   }
+  },
+  {
+   "id": 33,
+   "start": 268.07,
+   "end": 281.196,
+   "first_caption": 0.231,
+   "final_latency": 0.555,
+   "live_lag_mean": 0.032,
+   "updates": 20,
+   "final": {
+    "text": "嗯这这个蛋糕店的这个人群分类就是呃一方面就是这个学校的在线在校学生嗯就是年级吧就是十八到二十六左右吧嗯"
+   }
+  },
+  {
+   "id": 34,
+   "start": 282.374,
+   "end": 287.18,
+   "first_caption": 0.831,
+   "final_latency": 0.58,
+   "live_lag_mean": 0.098,
+   "updates": 8,
+   "final": {
+    "text": "嗯呃主要就是他们的就是经济来源来自于父母嘛"
+   }
+  },
+  {
+   "id": 35,
+   "start": 287.686,
+   "end": 292.588,
+   "first_caption": 0.833,
+   "final_latency": 0.594,
+   "live_lag_mean": 0.1,
+   "updates": 8,
+   "final": {
+    "text": "嗯就是销售肯定就是不会太贵的这种商品"
+   }
+  }
+ ],
+ "score": {
+  "cer": 0.0565,
+  "sub": 29,
+  "del": 20,
+  "ins": 12,
+  "ref_tokens": 1080,
+  "hyp_tokens": 1072,
+  "reference": "data/zh_meeting_reference_5min.txt"
+ }
+}

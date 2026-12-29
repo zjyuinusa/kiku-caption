@@ -1,0 +1,777 @@
+{
+ "model": "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30 (zipformer, lang=auto)",
+ "segments_file": "data/segments_zh_ascend.json",
+ "threads": 4,
+ "chunk_sec": 0.1,
+ "load_sec": 3.23,
+ "occupancy": 0.068,
+ "decode_call_sec": {
+  "mean": 0.024,
+  "p50": 0.024,
+  "p90": 0.028,
+  "max": 0.041
+ },
+ "first_caption_sec": {
+  "mean": 0.718,
+  "p50": 0.723,
+  "p90": 1.061,
+  "max": 1.926
+ },
+ "live_lag_sec": {
+  "mean": 0.175,
+  "p50": 0.11,
+  "p90": 0.54,
+  "max": 0.565
+ },
+ "final_latency_from_speech_end_sec": {
+  "mean": 0.597,
+  "p50": 0.603,
+  "p90": 0.622,
+  "max": 0.651
+ },
+ "peak_rss_mb": 0,
+ "hypothesis": "能就是帮人类做很多沃尔克对啊二很多在未来有可能但是现在的话就是斯蒂尔龙为土狗对因为现在的我认为现在的AI比如说在居民方面自动驾驶方面嗯我们还是不能够穿鞋诶因为这东西我们不能ESTORESKY我们不能不能够把就是人命去全部堵在全部压在AI身上嗯因为如果你让AI去抓佛卡尔你万一他他每个MISTAKEAI做出了一个错误的判断可能就是但是我觉得会关系到一个PASENDE的一个我觉得性命是一个空铁挺的问题就是也像你说的分阶段可能小学跟初中被两可以多一点因为像你说可能当时的难度比较低然后空余时间比较多可以多一点而且另外小学生的知识力比较差嘛所以可能多做一点作业对他们来说可以强化他们的MARY啊什么的然后到高高中的时候我觉得作业还是有必要的因为某种程度上来说主业还是能让我们有对学到的一些控制能有一些进一步的运用直到怎么去理解和掌握但是不应该太多就是还是要留出一些时间让我们自己去首先呢我要问就是有没有一个乔伊斯就是说可以停车都因和MAX嗯嗯TATITAZ嗯对而且现在好像高中不是考高考我觉得就是改成什么对于我来部分文这是对于人来人类来说这都是一个就是HARTERES所以对于两对于无论是哪个选择都是一个HATRACE嗯那你而当初为什么选择来USTINDOMASTEN嗯显而易见就比如嗯嗯嗯那嗯我又去冲空你再到二楼FURINGCOTHESMAYSOUSTRA作为自己十月就能看谁的包子第四大炳航空别克斯科斯特曼红潮嗯受阿福特吉瑞斯卡斯比赛的迪斯汀也学奥斯肯报了克瑞优秀产品一幅艾斯特的眼红红一时嗯马肯菲肯菲南方媒体方案较深圳奥勒嗯贝克斯特是MANICHIND",
+ "segments_detail": [
+  {
+   "id": 0,
+   "start": 0.678,
+   "end": 3.18,
+   "first_caption": 1.022,
+   "final_latency": 0.621,
+   "live_lag_mean": 0.176,
+   "updates": 7,
+   "final": {
+    "text": "能就是帮人类做很多沃尔克"
+   }
+  },
+  {
+   "id": 1,
+   "start": 4.262,
+   "end": 4.78,
+   "first_caption": 1.061,
+   "final_latency": 0.619,
+   "live_lag_mean": 0.556,
+   "updates": 2,
+   "final": {
+    "text": "对啊"
+   }
+  },
+  {
+   "id": 2,
+   "start": 12.966,
+   "end": 13.484,
+   "first_caption": 1.083,
+   "final_latency": 0.612,
+   "live_lag_mean": 0.565,
+   "updates": 1,
+   "final": {
+    "text": "二"
+   }
+  },
+  {
+   "id": 3,
+   "start": 15.27,
+   "end": 15.692,
+   "first_caption": 0.328,
+   "final_latency": 0.604,
+   "live_lag_mean": 0.28,
+   "updates": 2,
+   "final": {
+    "text": "很多"
+   }
+  },
+  {
+   "id": 4,
+   "start": 16.582,
+   "end": 17.196,
+   "first_caption": null,
+   "final_latency": 0.581,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 5,
+   "start": 19.782,
+   "end": 23.372,
+   "first_caption": 0.736,
+   "final_latency": 0.651,
+   "live_lag_mean": 0.084,
+   "updates": 10,
+   "final": {
+    "text": "在未来有可能但是现在的话"
+   }
+  },
+  {
+   "id": 6,
+   "start": 23.974,
+   "end": 26.284,
+   "first_caption": 0.73,
+   "final_latency": 0.642,
+   "live_lag_mean": 0.103,
+   "updates": 7,
+   "final": {
+    "text": "就是斯蒂尔龙为土狗对"
+   }
+  },
+  {
+   "id": 7,
+   "start": 26.886,
+   "end": 32.492,
+   "first_caption": 0.334,
+   "final_latency": 0.613,
+   "live_lag_mean": 0.073,
+   "updates": 13,
+   "final": {
+    "text": "因为现在的我认为现在的AI比如说在"
+   }
+  },
+  {
+   "id": 8,
+   "start": 33.158,
+   "end": 36.172,
+   "first_caption": 1.327,
+   "final_latency": 0.627,
+   "live_lag_mean": 0.116,
+   "updates": 6,
+   "final": {
+    "text": "居民方面自动驾驶方面"
+   }
+  },
+  {
+   "id": 9,
+   "start": 36.582,
+   "end": 39.5,
+   "first_caption": 0.725,
+   "final_latency": 0.598,
+   "live_lag_mean": 0.092,
+   "updates": 8,
+   "final": {
+    "text": "嗯我们还是不能够穿鞋诶"
+   }
+  },
+  {
+   "id": 10,
+   "start": 40.358,
+   "end": 43.276,
+   "first_caption": 0.326,
+   "final_latency": 0.631,
+   "live_lag_mean": 0.09,
+   "updates": 8,
+   "final": {
+    "text": "因为这东西我们不能"
+   }
+  },
+  {
+   "id": 11,
+   "start": 44.166,
+   "end": 45.9,
+   "first_caption": 0.331,
+   "final_latency": 0.595,
+   "live_lag_mean": 0.11,
+   "updates": 6,
+   "final": {
+    "text": "ESTORESKY我们不能"
+   }
+  },
+  {
+   "id": 12,
+   "start": 46.47,
+   "end": 47.596,
+   "first_caption": 0.324,
+   "final_latency": 0.603,
+   "live_lag_mean": 0.158,
+   "updates": 4,
+   "final": {
+    "text": "不能够把"
+   }
+  },
+  {
+   "id": 13,
+   "start": 48.358,
+   "end": 49.676,
+   "first_caption": 0.727,
+   "final_latency": 0.611,
+   "live_lag_mean": 0.198,
+   "updates": 3,
+   "final": {
+    "text": "就是人命"
+   }
+  },
+  {
+   "id": 14,
+   "start": 50.278,
+   "end": 54.7,
+   "first_caption": 1.023,
+   "final_latency": 0.596,
+   "live_lag_mean": 0.128,
+   "updates": 10,
+   "final": {
+    "text": "去全部堵在全部压在AI身上"
+   }
+  },
+  {
+   "id": 15,
+   "start": 55.078,
+   "end": 59.084,
+   "first_caption": 0.728,
+   "final_latency": 0.622,
+   "live_lag_mean": 0.115,
+   "updates": 12,
+   "final": {
+    "text": "嗯因为如果你让AI去抓佛卡尔"
+   }
+  },
+  {
+   "id": 16,
+   "start": 59.974,
+   "end": 60.588,
+   "first_caption": 0.327,
+   "final_latency": 0.578,
+   "live_lag_mean": 0.027,
+   "updates": 1,
+   "final": {
+    "text": "你"
+   }
+  },
+  {
+   "id": 17,
+   "start": 61.574,
+   "end": 62.572,
+   "first_caption": 0.724,
+   "final_latency": 0.621,
+   "live_lag_mean": 0.287,
+   "updates": 2,
+   "final": {
+    "text": "万一"
+   }
+  },
+  {
+   "id": 18,
+   "start": 63.078,
+   "end": 67.692,
+   "first_caption": 0.721,
+   "final_latency": 0.593,
+   "live_lag_mean": 0.065,
+   "updates": 12,
+   "final": {
+    "text": "他他每个MISTAKEAI做出了一个错误的判断"
+   }
+  },
+  {
+   "id": 19,
+   "start": 68.966,
+   "end": 71.084,
+   "first_caption": 0.325,
+   "final_latency": 0.604,
+   "live_lag_mean": 0.151,
+   "updates": 4,
+   "final": {
+    "text": "可能就是"
+   }
+  },
+  {
+   "id": 20,
+   "start": 71.878,
+   "end": 77.388,
+   "first_caption": 0.321,
+   "final_latency": 0.611,
+   "live_lag_mean": 0.053,
+   "updates": 18,
+   "final": {
+    "text": "但是我觉得会关系到一个PASENDE的一个我觉得性命是一个空铁挺的问题"
+   }
+  },
+  {
+   "id": 21,
+   "start": 77.862,
+   "end": 81.996,
+   "first_caption": 0.324,
+   "final_latency": 0.573,
+   "live_lag_mean": 0.023,
+   "updates": 11,
+   "final": {
+    "text": "就是也像你说的分阶段可能小学跟初中"
+   }
+  },
+  {
+   "id": 22,
+   "start": 82.566,
+   "end": 83.98,
+   "first_caption": 1.023,
+   "final_latency": 0.607,
+   "live_lag_mean": 0.197,
+   "updates": 3,
+   "final": {
+    "text": "被两可以多一点"
+   }
+  },
+  {
+   "id": 23,
+   "start": 84.486,
+   "end": 90.796,
+   "first_caption": 0.321,
+   "final_latency": 0.597,
+   "live_lag_mean": 0.051,
+   "updates": 19,
+   "final": {
+    "text": "因为像你说可能当时的难度比较低然后空余时间比较多可以多一点而且"
+   }
+  },
+  {
+   "id": 24,
+   "start": 91.27,
+   "end": 93.9,
+   "first_caption": 0.72,
+   "final_latency": 0.591,
+   "live_lag_mean": 0.087,
+   "updates": 8,
+   "final": {
+    "text": "另外小学生的知识力比较差嘛"
+   }
+  },
+  {
+   "id": 25,
+   "start": 94.566,
+   "end": 100.076,
+   "first_caption": 0.721,
+   "final_latency": 0.608,
+   "live_lag_mean": 0.058,
+   "updates": 15,
+   "final": {
+    "text": "所以可能多做一点作业对他们来说可以强化他们的MARY啊什么的"
+   }
+  },
+  {
+   "id": 26,
+   "start": 100.486,
+   "end": 106.476,
+   "first_caption": 0.321,
+   "final_latency": 0.619,
+   "live_lag_mean": 0.056,
+   "updates": 16,
+   "final": {
+    "text": "然后到高高中的时候我觉得作业还是有必要的因为某种程度上来说"
+   }
+  },
+  {
+   "id": 27,
+   "start": 106.886,
+   "end": 113.9,
+   "first_caption": 0.32,
+   "final_latency": 0.563,
+   "live_lag_mean": 0.023,
+   "updates": 19,
+   "final": {
+    "text": "主业还是能让我们有对学到的一些控制能有一些进一步的运用"
+   }
+  },
+  {
+   "id": 28,
+   "start": 114.47,
+   "end": 118.092,
+   "first_caption": 0.325,
+   "final_latency": 0.595,
+   "live_lag_mean": 0.08,
+   "updates": 9,
+   "final": {
+    "text": "直到怎么去理解和掌握但是"
+   }
+  },
+  {
+   "id": 29,
+   "start": 118.566,
+   "end": 122.7,
+   "first_caption": 0.325,
+   "final_latency": 0.569,
+   "live_lag_mean": 0.065,
+   "updates": 12,
+   "final": {
+    "text": "不应该太多就是还是要留出一些时间让我们自己去"
+   }
+  },
+  {
+   "id": 30,
+   "start": 123.686,
+   "end": 132.076,
+   "first_caption": 1.021,
+   "final_latency": 0.604,
+   "live_lag_mean": 0.023,
+   "updates": 15,
+   "final": {
+    "text": "首先呢我要问就是有没有一个乔伊斯就是说可以停车"
+   }
+  },
+  {
+   "id": 31,
+   "start": 132.678,
+   "end": 135.692,
+   "first_caption": 1.926,
+   "final_latency": 0.592,
+   "live_lag_mean": 0.026,
+   "updates": 2,
+   "final": {
+    "text": "都因和MAX"
+   }
+  },
+  {
+   "id": 32,
+   "start": 136.774,
+   "end": 139.692,
+   "first_caption": 0.326,
+   "final_latency": 0.586,
+   "live_lag_mean": 0.023,
+   "updates": 6,
+   "final": {
+    "text": "嗯嗯TATITAZ"
+   }
+  },
+  {
+   "id": 33,
+   "start": 146.47,
+   "end": 147.276,
+   "first_caption": 0.723,
+   "final_latency": 0.611,
+   "live_lag_mean": 0.284,
+   "updates": 2,
+   "final": {
+    "text": "嗯对"
+   }
+  },
+  {
+   "id": 34,
+   "start": 147.878,
+   "end": 148.972,
+   "first_caption": 0.321,
+   "final_latency": 0.618,
+   "live_lag_mean": 0.157,
+   "updates": 4,
+   "final": {
+    "text": "而且现在好像"
+   }
+  },
+  {
+   "id": 35,
+   "start": 150.374,
+   "end": 156.78,
+   "first_caption": 0.724,
+   "final_latency": 0.584,
+   "live_lag_mean": 0.06,
+   "updates": 14,
+   "final": {
+    "text": "高中不是考高考我觉得就是改成什么对于我来"
+   }
+  },
+  {
+   "id": 36,
+   "start": 157.478,
+   "end": 162.7,
+   "first_caption": 0.721,
+   "final_latency": 0.583,
+   "live_lag_mean": 0.023,
+   "updates": 14,
+   "final": {
+    "text": "部分文这是对于人来人类来说这都是一个"
+   }
+  },
+  {
+   "id": 37,
+   "start": 163.078,
+   "end": 169.676,
+   "first_caption": 0.722,
+   "final_latency": 0.613,
+   "live_lag_mean": 0.083,
+   "updates": 18,
+   "final": {
+    "text": "就是HARTERES所以对于两对于无论是哪个选择都是一个HATRACE"
+   }
+  },
+  {
+   "id": 38,
+   "start": 170.566,
+   "end": 171.788,
+   "first_caption": 1.022,
+   "final_latency": 0.597,
+   "live_lag_mean": 0.368,
+   "updates": 3,
+   "final": {
+    "text": "嗯那你"
+   }
+  },
+  {
+   "id": 39,
+   "start": 172.678,
+   "end": 174.988,
+   "first_caption": 0.719,
+   "final_latency": 0.603,
+   "live_lag_mean": 0.154,
+   "updates": 8,
+   "final": {
+    "text": "而当初为什么选择来USTIN"
+   }
+  },
+  {
+   "id": 40,
+   "start": 175.878,
+   "end": 176.78,
+   "first_caption": 0.721,
+   "final_latency": 0.604,
+   "live_lag_mean": 0.374,
+   "updates": 3,
+   "final": {
+    "text": "DOMASTEN"
+   }
+  },
+  {
+   "id": 41,
+   "start": 188.774,
+   "end": 189.196,
+   "first_caption": 0.949,
+   "final_latency": 0.591,
+   "live_lag_mean": 0.527,
+   "updates": 1,
+   "final": {
+    "text": "嗯"
+   }
+  },
+  {
+   "id": 42,
+   "start": 192.166,
+   "end": 192.972,
+   "first_caption": 0.725,
+   "final_latency": 0.623,
+   "live_lag_mean": 0.288,
+   "updates": 2,
+   "final": {
+    "text": "显而易见"
+   }
+  },
+  {
+   "id": 43,
+   "start": 194.758,
+   "end": 195.5,
+   "first_caption": 0.326,
+   "final_latency": 0.587,
+   "live_lag_mean": 0.273,
+   "updates": 2,
+   "final": {
+    "text": "就比如"
+   }
+  },
+  {
+   "id": 44,
+   "start": 198.886,
+   "end": 199.5,
+   "first_caption": 0.64,
+   "final_latency": 0.564,
+   "live_lag_mean": 0.026,
+   "updates": 1,
+   "final": {
+    "text": "嗯"
+   }
+  },
+  {
+   "id": 45,
+   "start": 205.382,
+   "end": 205.772,
+   "first_caption": 0.94,
+   "final_latency": 0.626,
+   "live_lag_mean": 0.55,
+   "updates": 1,
+   "final": {
+    "text": "嗯"
+   }
+  },
+  {
+   "id": 46,
+   "start": 215.462,
+   "end": 215.98,
+   "first_caption": 1.059,
+   "final_latency": 0.617,
+   "live_lag_mean": 0.541,
+   "updates": 1,
+   "final": {
+    "text": "嗯"
+   }
+  },
+  {
+   "id": 47,
+   "start": 224.486,
+   "end": 225.196,
+   "first_caption": null,
+   "final_latency": 0.603,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 48,
+   "start": 226.566,
+   "end": 234.7,
+   "first_caption": 1.029,
+   "final_latency": 0.592,
+   "live_lag_mean": 0.027,
+   "updates": 21,
+   "final": {
+    "text": "那嗯我又去冲空你再到二楼FURINGCOTHESMAYSOUSTRA"
+   }
+  },
+  {
+   "id": 49,
+   "start": 243.078,
+   "end": 243.5,
+   "first_caption": null,
+   "final_latency": 0.587,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 50,
+   "start": 244.262,
+   "end": 245.484,
+   "first_caption": 0.321,
+   "final_latency": 0.603,
+   "live_lag_mean": 0.163,
+   "updates": 4,
+   "final": {
+    "text": "作为自己"
+   }
+  },
+  {
+   "id": 51,
+   "start": 252.966,
+   "end": 269.084,
+   "first_caption": 1.023,
+   "final_latency": 0.208,
+   "live_lag_mean": 0.032,
+   "updates": 13,
+   "final": {
+    "text": "十月就能看谁的包子第四大炳航空别克斯科斯特曼红潮"
+   }
+  },
+  {
+   "id": 52,
+   "start": 269.67,
+   "end": 270.38,
+   "first_caption": 1.25,
+   "final_latency": 0.6,
+   "live_lag_mean": 0.54,
+   "updates": 1,
+   "final": {
+    "text": "嗯"
+   }
+  },
+  {
+   "id": 53,
+   "start": 270.886,
+   "end": 271.884,
+   "first_caption": 0.72,
+   "final_latency": 0.602,
+   "live_lag_mean": 0.194,
+   "updates": 3,
+   "final": {
+    "text": "受阿福特"
+   }
+  },
+  {
+   "id": 54,
+   "start": 272.582,
+   "end": 279.884,
+   "first_caption": 0.723,
+   "final_latency": 0.617,
+   "live_lag_mean": 0.11,
+   "updates": 12,
+   "final": {
+    "text": "吉瑞斯卡斯比赛的迪斯汀也学奥斯肯报了"
+   }
+  },
+  {
+   "id": 55,
+   "start": 280.358,
+   "end": 281.1,
+   "first_caption": null,
+   "final_latency": 0.592,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 56,
+   "start": 281.862,
+   "end": 283.276,
+   "first_caption": 0.723,
+   "final_latency": 0.615,
+   "live_lag_mean": 0.196,
+   "updates": 3,
+   "final": {
+    "text": "克瑞优秀"
+   }
+  },
+  {
+   "id": 57,
+   "start": 284.358,
+   "end": 286.892,
+   "first_caption": 0.722,
+   "final_latency": 0.59,
+   "live_lag_mean": 0.141,
+   "updates": 9,
+   "final": {
+    "text": "产品一幅艾斯特的眼红红一时"
+   }
+  },
+  {
+   "id": 58,
+   "start": 287.558,
+   "end": 288.172,
+   "first_caption": 1.164,
+   "final_latency": 0.595,
+   "live_lag_mean": 0.55,
+   "updates": 1,
+   "final": {
+    "text": "嗯"
+   }
+  },
+  {
+   "id": 59,
+   "start": 288.678,
+   "end": 294.38,
+   "first_caption": 1.022,
+   "final_latency": 0.606,
+   "live_lag_mean": 0.065,
+   "updates": 13,
+   "final": {
+    "text": "马肯菲肯菲南方媒体方案较深圳奥勒"
+   }
+  },
+  {
+   "id": 60,
+   "start": 294.982,
+   "end": 298.572,
+   "first_caption": 1.022,
+   "final_latency": 0.621,
+   "live_lag_mean": 0.11,
+   "updates": 6,
+   "final": {
+    "text": "嗯贝克斯特是MANICHIND"
+   }
+  }
+ ],
+ "score": {
+  "cer": 0.4267,
+  "sub": 162,
+  "del": 112,
+  "ins": 17,
+  "ref_tokens": 682,
+  "hyp_tokens": 587,
+  "reference": "data/zh_ascend_reference_5min.txt"
+ }
+}

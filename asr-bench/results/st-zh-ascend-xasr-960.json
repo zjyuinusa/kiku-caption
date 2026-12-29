@@ -1,0 +1,777 @@
+{
+ "model": "sherpa-onnx-x-asr-960ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05 (zipformer, lang=auto)",
+ "segments_file": "data/segments_zh_ascend.json",
+ "threads": 4,
+ "chunk_sec": 0.1,
+ "load_sec": 2.97,
+ "occupancy": 0.029,
+ "decode_call_sec": {
+  "mean": 0.033,
+  "p50": 0.033,
+  "p90": 0.036,
+  "max": 0.039
+ },
+ "first_caption_sec": {
+  "mean": 1.359,
+  "p50": 1.632,
+  "p90": 1.768,
+  "max": 2.632
+ },
+ "live_lag_sec": {
+  "mean": 0.263,
+  "p50": 0.201,
+  "p90": 0.568,
+  "max": 0.585
+ },
+ "final_latency_from_speech_end_sec": {
+  "mean": 0.549,
+  "p50": 0.556,
+  "p90": 0.582,
+  "max": 0.589
+ },
+ "peak_rss_mb": 0,
+ "hypothesis": "能就是帮人类做很多 work对啊很多想法在未来有可能， 但是现在的话Just stay a long way to go因为现在的我认为现在的 AI, 比如说Self driving 方面自动驾驶方面嗯， 我们还是不能够 trust ai因为这东西我们不It's too risky. 我们不能不能够就是人命去全部堵在 A 去全部压在 AI 身上嗯， 因为如果你让 AI 去 drive a car他嗯他 make a mistake, ai 做出了一个错误的判断可能就是但是我觉得会关系到一个 passenger 的一个说是一个 quantity 的问题就是也像你说的分阶段可能小学跟初所以量可以多一点因为像你说可能当时的难度比较低， 然后空余时间比较多可以多一点， 而因为小学生的知识力比较差嘛所以可能多做一点作业， 对他们来说可以强化他们的 memory 啊什么的然后到高高中的时候， 我觉得作业还是有必要的。因为某种程度上来说作业还是能让我们有对学到的一些 concepts, 能有一些进一步的运知道怎么去理解和掌握， 但是不应该太多， 就是还是要留出一些时间让我们自己首先呢我要问就是有没有一个 choice, 就是说可以停车， 不应该是整天Um doing homeworksanimitated uh exams嗯， 对而且现在好高中不是考高考上就是改成什么不分文对于人来人类来说， 这都是一个就是 hard choice. 所以对于两对于无论是哪个选择都是一个 hard choice嗯， 那呃当初为什么选择来 U S teamto Marston显而易见就比如嗯那 why you choose hong kong instead of other foreign countries like us or australiaSo is the distActually, i did not consider about the distance problem when I when I faced this problem of uh choosing the universities, but my parents prefer me to study in Hong Kong because it's close to my hometownSo afterSerious discussion with my parents. I also besides the distance issue, I also consider aboutcareer issuI mean, if i study in hong kong,more convenient for me to find jobs in Shenzhen or otherUm, big uh big cities in many China",
+ "segments_detail": [
+  {
+   "id": 0,
+   "start": 0.678,
+   "end": 3.18,
+   "first_caption": 1.633,
+   "final_latency": 0.584,
+   "live_lag_mean": 0.39,
+   "updates": 3,
+   "final": {
+    "text": "能就是帮人类做很多 work"
+   }
+  },
+  {
+   "id": 1,
+   "start": 4.262,
+   "end": 4.78,
+   "first_caption": 1.072,
+   "final_latency": 0.589,
+   "live_lag_mean": 0.571,
+   "updates": 2,
+   "final": {
+    "text": "对啊"
+   }
+  },
+  {
+   "id": 2,
+   "start": 12.966,
+   "end": 13.484,
+   "first_caption": null,
+   "final_latency": 0.581,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 3,
+   "start": 15.27,
+   "end": 15.692,
+   "first_caption": 0.994,
+   "final_latency": 0.572,
+   "live_lag_mean": 0.572,
+   "updates": 1,
+   "final": {
+    "text": "很多"
+   }
+  },
+  {
+   "id": 4,
+   "start": 16.582,
+   "end": 17.196,
+   "first_caption": 0.643,
+   "final_latency": 0.536,
+   "live_lag_mean": 0.282,
+   "updates": 2,
+   "final": {
+    "text": "想法"
+   }
+  },
+  {
+   "id": 5,
+   "start": 19.782,
+   "end": 23.372,
+   "first_caption": 1.634,
+   "final_latency": 0.564,
+   "live_lag_mean": 0.167,
+   "updates": 4,
+   "final": {
+    "text": "在未来有可能， 但是现在的话"
+   }
+  },
+  {
+   "id": 6,
+   "start": 23.974,
+   "end": 26.284,
+   "first_caption": 1.633,
+   "final_latency": 0.58,
+   "live_lag_mean": 0.289,
+   "updates": 2,
+   "final": {
+    "text": "Just stay a long way to go"
+   }
+  },
+  {
+   "id": 7,
+   "start": 26.886,
+   "end": 32.492,
+   "first_caption": 1.633,
+   "final_latency": 0.539,
+   "live_lag_mean": 0.118,
+   "updates": 6,
+   "final": {
+    "text": "因为现在的我认为现在的 AI, 比如说"
+   }
+  },
+  {
+   "id": 8,
+   "start": 33.158,
+   "end": 36.172,
+   "first_caption": 1.633,
+   "final_latency": 0.561,
+   "live_lag_mean": 0.21,
+   "updates": 3,
+   "final": {
+    "text": "Self driving 方面自动驾驶方面"
+   }
+  },
+  {
+   "id": 9,
+   "start": 36.582,
+   "end": 39.5,
+   "first_caption": 1.632,
+   "final_latency": 0.534,
+   "live_lag_mean": 0.2,
+   "updates": 3,
+   "final": {
+    "text": "嗯， 我们还是不能够 trust ai"
+   }
+  },
+  {
+   "id": 10,
+   "start": 40.358,
+   "end": 43.276,
+   "first_caption": 1.635,
+   "final_latency": 0.559,
+   "live_lag_mean": 0.209,
+   "updates": 3,
+   "final": {
+    "text": "因为这东西我们不"
+   }
+  },
+  {
+   "id": 11,
+   "start": 44.166,
+   "end": 45.9,
+   "first_caption": 0.732,
+   "final_latency": 0.536,
+   "live_lag_mean": 0.201,
+   "updates": 3,
+   "final": {
+    "text": "It's too risky. 我们不能"
+   }
+  },
+  {
+   "id": 12,
+   "start": 46.47,
+   "end": 47.596,
+   "first_caption": 0.732,
+   "final_latency": 0.534,
+   "live_lag_mean": 0.283,
+   "updates": 2,
+   "final": {
+    "text": "不能够"
+   }
+  },
+  {
+   "id": 13,
+   "start": 48.358,
+   "end": 49.676,
+   "first_caption": 1.873,
+   "final_latency": 0.586,
+   "live_lag_mean": 0.57,
+   "updates": 2,
+   "final": {
+    "text": "就是人命"
+   }
+  },
+  {
+   "id": 14,
+   "start": 50.278,
+   "end": 54.7,
+   "first_caption": 1.632,
+   "final_latency": 0.569,
+   "live_lag_mean": 0.241,
+   "updates": 5,
+   "final": {
+    "text": "去全部堵在 A 去全部压在 AI 身上"
+   }
+  },
+  {
+   "id": 15,
+   "start": 55.078,
+   "end": 59.084,
+   "first_caption": 0.732,
+   "final_latency": 0.552,
+   "live_lag_mean": 0.137,
+   "updates": 5,
+   "final": {
+    "text": "嗯， 因为如果你让 AI 去 drive a car"
+   }
+  },
+  {
+   "id": 16,
+   "start": 59.974,
+   "end": 60.588,
+   "first_caption": null,
+   "final_latency": 0.545,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 17,
+   "start": 61.574,
+   "end": 62.572,
+   "first_caption": null,
+   "final_latency": 0.561,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 18,
+   "start": 63.078,
+   "end": 67.692,
+   "first_caption": 1.633,
+   "final_latency": 0.542,
+   "live_lag_mean": 0.135,
+   "updates": 5,
+   "final": {
+    "text": "他嗯他 make a mistake, ai 做出了一个错误的判断"
+   }
+  },
+  {
+   "id": 19,
+   "start": 68.966,
+   "end": 71.084,
+   "first_caption": 1.632,
+   "final_latency": 0.545,
+   "live_lag_mean": 0.289,
+   "updates": 2,
+   "final": {
+    "text": "可能就是"
+   }
+  },
+  {
+   "id": 20,
+   "start": 71.878,
+   "end": 77.388,
+   "first_caption": 0.732,
+   "final_latency": 0.546,
+   "live_lag_mean": 0.105,
+   "updates": 7,
+   "final": {
+    "text": "但是我觉得会关系到一个 passenger 的一个说是一个 quantity 的问题"
+   }
+  },
+  {
+   "id": 21,
+   "start": 77.862,
+   "end": 81.996,
+   "first_caption": 1.637,
+   "final_latency": 0.54,
+   "live_lag_mean": 0.161,
+   "updates": 4,
+   "final": {
+    "text": "就是也像你说的分阶段可能小学跟初"
+   }
+  },
+  {
+   "id": 22,
+   "start": 82.566,
+   "end": 83.98,
+   "first_caption": 1.964,
+   "final_latency": 0.58,
+   "live_lag_mean": 0.565,
+   "updates": 2,
+   "final": {
+    "text": "所以量可以多一点"
+   }
+  },
+  {
+   "id": 23,
+   "start": 84.486,
+   "end": 90.796,
+   "first_caption": 1.635,
+   "final_latency": 0.572,
+   "live_lag_mean": 0.182,
+   "updates": 7,
+   "final": {
+    "text": "因为像你说可能当时的难度比较低， 然后空余时间比较多可以多一点， 而"
+   }
+  },
+  {
+   "id": 24,
+   "start": 91.27,
+   "end": 93.9,
+   "first_caption": 1.634,
+   "final_latency": 0.535,
+   "live_lag_mean": 0.201,
+   "updates": 3,
+   "final": {
+    "text": "因为小学生的知识力比较差嘛"
+   }
+  },
+  {
+   "id": 25,
+   "start": 94.566,
+   "end": 100.076,
+   "first_caption": 0.735,
+   "final_latency": 0.559,
+   "live_lag_mean": 0.11,
+   "updates": 7,
+   "final": {
+    "text": "所以可能多做一点作业， 对他们来说可以强化他们的 memory 啊什么的"
+   }
+  },
+  {
+   "id": 26,
+   "start": 100.486,
+   "end": 106.476,
+   "first_caption": 0.73,
+   "final_latency": 0.554,
+   "live_lag_mean": 0.108,
+   "updates": 7,
+   "final": {
+    "text": "然后到高高中的时候， 我觉得作业还是有必要的。因为某种程度上来说"
+   }
+  },
+  {
+   "id": 27,
+   "start": 106.886,
+   "end": 113.9,
+   "first_caption": 1.631,
+   "final_latency": 0.53,
+   "live_lag_mean": 0.103,
+   "updates": 7,
+   "final": {
+    "text": "作业还是能让我们有对学到的一些 concepts, 能有一些进一步的运"
+   }
+  },
+  {
+   "id": 28,
+   "start": 114.47,
+   "end": 118.092,
+   "first_caption": 0.731,
+   "final_latency": 0.543,
+   "live_lag_mean": 0.135,
+   "updates": 5,
+   "final": {
+    "text": "知道怎么去理解和掌握， 但是"
+   }
+  },
+  {
+   "id": 29,
+   "start": 118.566,
+   "end": 122.7,
+   "first_caption": 0.737,
+   "final_latency": 0.537,
+   "live_lag_mean": 0.136,
+   "updates": 5,
+   "final": {
+    "text": "不应该太多， 就是还是要留出一些时间让我们自己"
+   }
+  },
+  {
+   "id": 30,
+   "start": 123.686,
+   "end": 132.076,
+   "first_caption": 1.637,
+   "final_latency": 0.558,
+   "live_lag_mean": 0.093,
+   "updates": 9,
+   "final": {
+    "text": "首先呢我要问就是有没有一个 choice, 就是说可以停车， 不应该是整天"
+   }
+  },
+  {
+   "id": 31,
+   "start": 132.678,
+   "end": 135.692,
+   "first_caption": 1.63,
+   "final_latency": 0.54,
+   "live_lag_mean": 0.2,
+   "updates": 3,
+   "final": {
+    "text": "Um doing homeworks"
+   }
+  },
+  {
+   "id": 32,
+   "start": 136.774,
+   "end": 139.692,
+   "first_caption": 2.632,
+   "final_latency": 0.541,
+   "live_lag_mean": 0.286,
+   "updates": 2,
+   "final": {
+    "text": "animitated uh exams"
+   }
+  },
+  {
+   "id": 33,
+   "start": 146.47,
+   "end": 147.276,
+   "first_caption": 0.734,
+   "final_latency": 0.559,
+   "live_lag_mean": 0.296,
+   "updates": 2,
+   "final": {
+    "text": "嗯， 对"
+   }
+  },
+  {
+   "id": 34,
+   "start": 147.878,
+   "end": 148.972,
+   "first_caption": 0.729,
+   "final_latency": 0.561,
+   "live_lag_mean": 0.295,
+   "updates": 2,
+   "final": {
+    "text": "而且现在好"
+   }
+  },
+  {
+   "id": 35,
+   "start": 150.374,
+   "end": 156.78,
+   "first_caption": 1.632,
+   "final_latency": 0.555,
+   "live_lag_mean": 0.034,
+   "updates": 5,
+   "final": {
+    "text": "高中不是考高考上就是改成什么"
+   }
+  },
+  {
+   "id": 36,
+   "start": 157.478,
+   "end": 162.7,
+   "first_caption": 1.636,
+   "final_latency": 0.558,
+   "live_lag_mean": 0.132,
+   "updates": 5,
+   "final": {
+    "text": "不分文对于人来人类来说， 这都是一个"
+   }
+  },
+  {
+   "id": 37,
+   "start": 163.078,
+   "end": 169.676,
+   "first_caption": 1.632,
+   "final_latency": 0.558,
+   "live_lag_mean": 0.109,
+   "updates": 7,
+   "final": {
+    "text": "就是 hard choice. 所以对于两对于无论是哪个选择都是一个 hard choice"
+   }
+  },
+  {
+   "id": 38,
+   "start": 170.566,
+   "end": 171.788,
+   "first_caption": 1.764,
+   "final_latency": 0.542,
+   "live_lag_mean": 0.542,
+   "updates": 1,
+   "final": {
+    "text": "嗯， 那"
+   }
+  },
+  {
+   "id": 39,
+   "start": 172.678,
+   "end": 174.988,
+   "first_caption": 0.733,
+   "final_latency": 0.582,
+   "live_lag_mean": 0.299,
+   "updates": 4,
+   "final": {
+    "text": "呃当初为什么选择来 U S team"
+   }
+  },
+  {
+   "id": 40,
+   "start": 175.878,
+   "end": 176.78,
+   "first_caption": 1.453,
+   "final_latency": 0.551,
+   "live_lag_mean": 0.551,
+   "updates": 1,
+   "final": {
+    "text": "to Marston"
+   }
+  },
+  {
+   "id": 41,
+   "start": 188.774,
+   "end": 189.196,
+   "first_caption": null,
+   "final_latency": 0.566,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 42,
+   "start": 192.166,
+   "end": 192.972,
+   "first_caption": 1.368,
+   "final_latency": 0.562,
+   "live_lag_mean": 0.562,
+   "updates": 1,
+   "final": {
+    "text": "显而易见"
+   }
+  },
+  {
+   "id": 43,
+   "start": 194.758,
+   "end": 195.5,
+   "first_caption": 0.733,
+   "final_latency": 0.532,
+   "live_lag_mean": 0.283,
+   "updates": 2,
+   "final": {
+    "text": "就比如"
+   }
+  },
+  {
+   "id": 44,
+   "start": 198.886,
+   "end": 199.5,
+   "first_caption": null,
+   "final_latency": 0.534,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 45,
+   "start": 205.382,
+   "end": 205.772,
+   "first_caption": 0.975,
+   "final_latency": 0.585,
+   "live_lag_mean": 0.585,
+   "updates": 1,
+   "final": {
+    "text": "嗯"
+   }
+  },
+  {
+   "id": 46,
+   "start": 215.462,
+   "end": 215.98,
+   "first_caption": null,
+   "final_latency": 0.579,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 47,
+   "start": 224.486,
+   "end": 225.196,
+   "first_caption": null,
+   "final_latency": 0.534,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 48,
+   "start": 226.566,
+   "end": 234.7,
+   "first_caption": 1.631,
+   "final_latency": 0.565,
+   "live_lag_mean": 0.148,
+   "updates": 9,
+   "final": {
+    "text": "那 why you choose hong kong instead of other foreign countries like us or australia"
+   }
+  },
+  {
+   "id": 49,
+   "start": 243.078,
+   "end": 243.5,
+   "first_caption": null,
+   "final_latency": 0.556,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 50,
+   "start": 244.262,
+   "end": 245.484,
+   "first_caption": 1.768,
+   "final_latency": 0.546,
+   "live_lag_mean": 0.546,
+   "updates": 1,
+   "final": {
+    "text": "So is the dist"
+   }
+  },
+  {
+   "id": 51,
+   "start": 252.966,
+   "end": 269.084,
+   "first_caption": 1.635,
+   "final_latency": 0.147,
+   "live_lag_mean": 0.04,
+   "updates": 17,
+   "final": {
+    "text": "Actually, i did not consider about the distance problem when I when I faced this problem of uh choosing the universities, but my parents prefer me to study in Hong Kong because it's close to my hometown"
+   }
+  },
+  {
+   "id": 52,
+   "start": 269.67,
+   "end": 270.38,
+   "first_caption": null,
+   "final_latency": 0.555,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 53,
+   "start": 270.886,
+   "end": 271.884,
+   "first_caption": 0.731,
+   "final_latency": 0.55,
+   "live_lag_mean": 0.29,
+   "updates": 2,
+   "final": {
+    "text": "So after"
+   }
+  },
+  {
+   "id": 54,
+   "start": 272.582,
+   "end": 279.884,
+   "first_caption": 1.632,
+   "final_latency": 0.584,
+   "live_lag_mean": 0.168,
+   "updates": 8,
+   "final": {
+    "text": "Serious discussion with my parents. I also besides the distance issue, I also consider about"
+   }
+  },
+  {
+   "id": 55,
+   "start": 280.358,
+   "end": 281.1,
+   "first_caption": null,
+   "final_latency": 0.532,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 56,
+   "start": 281.862,
+   "end": 283.276,
+   "first_caption": 1.965,
+   "final_latency": 0.585,
+   "live_lag_mean": 0.568,
+   "updates": 2,
+   "final": {
+    "text": "career issu"
+   }
+  },
+  {
+   "id": 57,
+   "start": 284.358,
+   "end": 286.892,
+   "first_caption": 0.732,
+   "final_latency": 0.538,
+   "live_lag_mean": 0.16,
+   "updates": 4,
+   "final": {
+    "text": "I mean, if i study in hong kong,"
+   }
+  },
+  {
+   "id": 58,
+   "start": 287.558,
+   "end": 288.172,
+   "first_caption": null,
+   "final_latency": 0.559,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 59,
+   "start": 288.678,
+   "end": 294.38,
+   "first_caption": 1.633,
+   "final_latency": 0.556,
+   "live_lag_mean": 0.121,
+   "updates": 6,
+   "final": {
+    "text": "more convenient for me to find jobs in Shenzhen or other"
+   }
+  },
+  {
+   "id": 60,
+   "start": 294.982,
+   "end": 298.572,
+   "first_caption": 1.636,
+   "final_latency": 0.56,
+   "live_lag_mean": 0.166,
+   "updates": 4,
+   "final": {
+    "text": "Um, big uh big cities in many China"
+   }
+  }
+ ],
+ "score": {
+  "cer": 0.2287,
+  "sub": 33,
+  "del": 120,
+  "ins": 3,
+  "ref_tokens": 682,
+  "hyp_tokens": 565,
+  "reference": "data/zh_ascend_reference_5min.txt"
+ }
+}

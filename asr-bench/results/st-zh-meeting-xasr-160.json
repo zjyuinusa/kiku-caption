@@ -1,0 +1,477 @@
+{
+ "model": "sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05 (zipformer, lang=auto)",
+ "segments_file": "data/segments_zh_meeting.json",
+ "threads": 4,
+ "chunk_sec": 0.1,
+ "load_sec": 3.08,
+ "occupancy": 0.136,
+ "decode_call_sec": {
+  "mean": 0.02,
+  "p50": 0.02,
+  "p90": 0.023,
+  "max": 0.031
+ },
+ "first_caption_sec": {
+  "mean": 0.865,
+  "p50": 0.82,
+  "p90": 1.122,
+  "max": 1.317
+ },
+ "live_lag_sec": {
+  "mean": 0.135,
+  "p50": 0.083,
+  "p90": 0.393,
+  "max": 0.624
+ },
+ "final_latency_from_speech_end_sec": {
+  "mean": 0.574,
+  "p50": 0.661,
+  "p90": 0.685,
+  "max": 0.698
+ },
+ "peak_rss_mb": 0,
+ "hypothesis": "其实有好多的老年人， 他们是呃出门是特别不方便的， 但是呢天也冷了， 然后我们就是想到了一个这样的方案， 就是我们可以他在嗯他在网上或者是孩子们在网上给他们订菜完了以后呢， 我们就是附近三十公里或者二十公里以内呢免费嗯给这个把这个菜呢给他送到家里去， 呃方便他去那个什么那个食用去。嗯然后还还有一个就是我们这个呃呃， 超市的话， 我们针对于超市有一些促销的产品， 比如说每天呢我们超市中有一款两款或者是三款的特价菜， 就是摆放到这个嗯需要有一些那个宣传呃放到那个超市的门口比如说我们菜品区里面有呃三种蔬菜是呃低于市场价的， 我们专门针针对出来两三种菜， 就是我们是比如说市场的土豆是一块钱， 然后在我们超市里面土豆就可以卖到呃， 六毛钱一斤， 呃然后就是他进超市买菜， 他可能想想买到一些便宜的东西。其实他买菜也不一定非得买土豆， 他有可能需要别的东西， 其他的东西， 这样就是他买完土豆还可以买别的东西然后你其他的菜它可能也需要， 然后就是一个捆绑也算是一个看不见的捆绑式的一个销售吧。嗯然后然后那个呃他就是可以针对于这些人群呀， 人群的不同红， 然后价格的不同， 呃从这方面下手， 然后让呃更多的人走进我们的超市完了以后呢发现那个超市有好多这个他需要东西， 然后不需要的东西他有可能也是也可能说啊今天来了就买了吧然后就是促进它的销售吧， 算是嗯我先想到的就有这么多， 我先说这么多吧看大家有什么需要说的没嗯， 那我说吧我这个蛋糕蛋糕店这这块儿嗯我想说的就是运势蛋糕嘛， 就是糕点之类的， 然后就是嗯需要的人群肯定就是嗯小孩儿还有老人还有就大学生什么的都会嗯， 都会就是有需要嗯嗯， 首先从这个咱们这个店面的装修， 我感觉就是呃必须要整洁干净。嗯可以就是分为两个部分， 就是前厅和嗯， 厨房前厅就是接待顾客定做蛋糕， 嗯就是嗯 D I Y 蛋糕制作的嗯， 就这些地方， 然后还有就是婷婷也可以设立一个高点销售区， 然后形成一个井然有序的这种店面， 就是给顾客一种这种轻松轻松就是比较这种这种氛围吧， 从装修上就是要就是这种还是要以这种淡黄粉红淡紫色主为主嗯， 就是营造一种温馨的感觉。嗯， 比如说在店内干碟一嗯粘贴一些这种嗯制作蛋糕的这个过制作蛋糕过程的这个照片啦， 嗯还有这些嗯就是很温馨的一些场景什么的就是可以起到起到一个很好的宣传效果嗯还有就是嗯， 咱可以就是促进就是这个打折优惠， 就是每次就是不同种类的蛋糕， 嗯不不限于一种， 嗯让顾客有机会品尝到店内的每种蛋糕。就是比如说在嗯节日期间有优惠你比如说买大大蛋糕送小蛋糕， 也可以办理这个优惠积积分卡。嗯嗯， 还有就是这个嗯嗯这个蛋糕店的这个人群分类就是呃一方面就是这个学校的在线在校学生， 嗯就是年级吧就是十八到二十六左右。嗯嗯呃主要就是他们的就是经济来源来自于父母嘛嗯， 就是销售肯定就是不会太贵的这种商品",
+ "segments_detail": [
+  {
+   "id": 0,
+   "start": 0.166,
+   "end": 15.196,
+   "first_caption": 0.652,
+   "final_latency": 0.239,
+   "live_lag_mean": 0.021,
+   "updates": 65,
+   "final": {
+    "text": "其实有好多的老年人， 他们是呃出门是特别不方便的， 但是呢天也冷了， 然后我们就是想到了一个这样的方案， 就是我们可以他在嗯他在网上或者是孩子们在网上给他们订菜"
+   }
+  },
+  {
+   "id": 1,
+   "start": 15.686,
+   "end": 32.796,
+   "first_caption": 0.821,
+   "final_latency": 0.245,
+   "live_lag_mean": 0.027,
+   "updates": 70,
+   "final": {
+    "text": "完了以后呢， 我们就是附近三十公里或者二十公里以内呢免费嗯给这个把这个菜呢给他送到家里去， 呃方便他去那个什么那个食用去。嗯然后还还有一个就是我们这个呃"
+   }
+  },
+  {
+   "id": 2,
+   "start": 32.796,
+   "end": 49.596,
+   "first_caption": 1.118,
+   "final_latency": 0.244,
+   "live_lag_mean": 0.022,
+   "updates": 69,
+   "final": {
+    "text": "呃， 超市的话， 我们针对于超市有一些促销的产品， 比如说每天呢我们超市中有一款两款或者是三款的特价菜， 就是摆放到这个嗯需要有一些那个宣传呃放到那个超市的门口"
+   }
+  },
+  {
+   "id": 3,
+   "start": 49.67,
+   "end": 65.98,
+   "first_caption": 0.719,
+   "final_latency": 0.256,
+   "live_lag_mean": 0.025,
+   "updates": 66,
+   "final": {
+    "text": "比如说我们菜品区里面有呃三种蔬菜是呃低于市场价的， 我们专门针针对出来两三种菜， 就是我们是比如说市场的土豆是一块钱， 然后在我们超市里面土豆就可以卖到"
+   }
+  },
+  {
+   "id": 4,
+   "start": 66.086,
+   "end": 82.492,
+   "first_caption": 1.02,
+   "final_latency": 0.273,
+   "live_lag_mean": 0.024,
+   "updates": 75,
+   "final": {
+    "text": "呃， 六毛钱一斤， 呃然后就是他进超市买菜， 他可能想想买到一些便宜的东西。其实他买菜也不一定非得买土豆， 他有可能需要别的东西， 其他的东西， 这样就是他买完土豆还可以买别的东西"
+   }
+  },
+  {
+   "id": 5,
+   "start": 82.492,
+   "end": 99.196,
+   "first_caption": 0.822,
+   "final_latency": 0.269,
+   "live_lag_mean": 0.031,
+   "updates": 57,
+   "final": {
+    "text": "然后你其他的菜它可能也需要， 然后就是一个捆绑也算是一个看不见的捆绑式的一个销售吧。嗯然后然后那个呃他就是可以针对于这些人群呀， 人群的不同"
+   }
+  },
+  {
+   "id": 6,
+   "start": 99.558,
+   "end": 115.292,
+   "first_caption": 0.521,
+   "final_latency": 0.262,
+   "live_lag_mean": 0.025,
+   "updates": 75,
+   "final": {
+    "text": "红， 然后价格的不同， 呃从这方面下手， 然后让呃更多的人走进我们的超市完了以后呢发现那个超市有好多这个他需要东西， 然后不需要的东西他有可能也是也可能说啊今天来了就买了吧"
+   }
+  },
+  {
+   "id": 7,
+   "start": 115.782,
+   "end": 118.892,
+   "first_caption": 0.318,
+   "final_latency": 0.66,
+   "live_lag_mean": 0.06,
+   "updates": 14,
+   "final": {
+    "text": "然后就是促进它的销售吧， 算是嗯"
+   }
+  },
+  {
+   "id": 8,
+   "start": 119.782,
+   "end": 122.892,
+   "first_caption": 0.719,
+   "final_latency": 0.666,
+   "live_lag_mean": 0.156,
+   "updates": 16,
+   "final": {
+    "text": "我先想到的就有这么多， 我先说这么多吧"
+   }
+  },
+  {
+   "id": 9,
+   "start": 123.558,
+   "end": 125.388,
+   "first_caption": 0.822,
+   "final_latency": 0.67,
+   "live_lag_mean": 0.198,
+   "updates": 9,
+   "final": {
+    "text": "看大家有什么需要说的没"
+   }
+  },
+  {
+   "id": 10,
+   "start": 129.574,
+   "end": 131.276,
+   "first_caption": 1.022,
+   "final_latency": 0.685,
+   "live_lag_mean": 0.209,
+   "updates": 6,
+   "final": {
+    "text": "嗯， 那我说吧"
+   }
+  },
+  {
+   "id": 11,
+   "start": 131.878,
+   "end": 133.772,
+   "first_caption": 0.819,
+   "final_latency": 0.664,
+   "live_lag_mean": 0.133,
+   "updates": 5,
+   "final": {
+    "text": "我这个蛋糕"
+   }
+  },
+  {
+   "id": 12,
+   "start": 134.278,
+   "end": 138.7,
+   "first_caption": 0.818,
+   "final_latency": 0.648,
+   "live_lag_mean": 0.096,
+   "updates": 14,
+   "final": {
+    "text": "蛋糕店这这块儿嗯我想说的就是"
+   }
+  },
+  {
+   "id": 13,
+   "start": 139.27,
+   "end": 151.692,
+   "first_caption": 1.317,
+   "final_latency": 0.665,
+   "live_lag_mean": 0.05,
+   "updates": 39,
+   "final": {
+    "text": "运势蛋糕嘛， 就是糕点之类的， 然后就是嗯需要的人群肯定就是嗯小孩儿还有老人还有就大学生什么的都会"
+   }
+  },
+  {
+   "id": 14,
+   "start": 152.486,
+   "end": 154.7,
+   "first_caption": 0.518,
+   "final_latency": 0.639,
+   "live_lag_mean": 0.154,
+   "updates": 8,
+   "final": {
+    "text": "嗯， 都会就是有需要"
+   }
+  },
+  {
+   "id": 15,
+   "start": 155.078,
+   "end": 155.692,
+   "first_caption": 1.211,
+   "final_latency": 0.637,
+   "live_lag_mean": 0.597,
+   "updates": 1,
+   "final": {
+    "text": "嗯"
+   }
+  },
+  {
+   "id": 16,
+   "start": 156.07,
+   "end": 165.1,
+   "first_caption": 0.821,
+   "final_latency": 0.676,
+   "live_lag_mean": 0.056,
+   "updates": 31,
+   "final": {
+    "text": "嗯， 首先从这个咱们这个店面的装修， 我感觉就是呃必须要整洁干净。嗯"
+   }
+  },
+  {
+   "id": 17,
+   "start": 166.182,
+   "end": 169.9,
+   "first_caption": 0.82,
+   "final_latency": 0.649,
+   "live_lag_mean": 0.09,
+   "updates": 15,
+   "final": {
+    "text": "可以就是分为两个部分， 就是前厅和"
+   }
+  },
+  {
+   "id": 18,
+   "start": 170.278,
+   "end": 178.476,
+   "first_caption": 0.819,
+   "final_latency": 0.685,
+   "live_lag_mean": 0.083,
+   "updates": 27,
+   "final": {
+    "text": "嗯， 厨房前厅就是接待顾客定做蛋糕， 嗯就是嗯 D I Y 蛋糕制作的"
+   }
+  },
+  {
+   "id": 19,
+   "start": 178.982,
+   "end": 181.484,
+   "first_caption": 1.018,
+   "final_latency": 0.683,
+   "live_lag_mean": 0.149,
+   "updates": 9,
+   "final": {
+    "text": "嗯， 就这些地方， 然后"
+   }
+  },
+  {
+   "id": 20,
+   "start": 181.862,
+   "end": 183.276,
+   "first_caption": 1.019,
+   "final_latency": 0.674,
+   "live_lag_mean": 0.393,
+   "updates": 3,
+   "final": {
+    "text": "还有就是"
+   }
+  },
+  {
+   "id": 21,
+   "start": 184.166,
+   "end": 185.292,
+   "first_caption": 1.021,
+   "final_latency": 0.656,
+   "live_lag_mean": 0.46,
+   "updates": 4,
+   "final": {
+    "text": "婷婷也可以"
+   }
+  },
+  {
+   "id": 22,
+   "start": 185.766,
+   "end": 196.396,
+   "first_caption": 0.718,
+   "final_latency": 0.666,
+   "live_lag_mean": 0.049,
+   "updates": 39,
+   "final": {
+    "text": "设立一个高点销售区， 然后形成一个井然有序的这种店面， 就是给顾客一种这种轻松轻松就是比较"
+   }
+  },
+  {
+   "id": 23,
+   "start": 198.278,
+   "end": 208.684,
+   "first_caption": 1.118,
+   "final_latency": 0.653,
+   "live_lag_mean": 0.036,
+   "updates": 34,
+   "final": {
+    "text": "这种这种氛围吧， 从装修上就是要就是这种还是要以这种淡黄粉红淡紫色主为主"
+   }
+  },
+  {
+   "id": 24,
+   "start": 209.766,
+   "end": 217.58,
+   "first_caption": 0.818,
+   "final_latency": 0.647,
+   "live_lag_mean": 0.038,
+   "updates": 30,
+   "final": {
+    "text": "嗯， 就是营造一种温馨的感觉。嗯， 比如说在店内干碟一嗯粘贴一些这种嗯"
+   }
+  },
+  {
+   "id": 25,
+   "start": 218.086,
+   "end": 225.996,
+   "first_caption": 1.119,
+   "final_latency": 0.687,
+   "live_lag_mean": 0.042,
+   "updates": 27,
+   "final": {
+    "text": "制作蛋糕的这个过制作蛋糕过程的这个照片啦， 嗯还有这些嗯"
+   }
+  },
+  {
+   "id": 26,
+   "start": 226.758,
+   "end": 229.9,
+   "first_caption": 1.021,
+   "final_latency": 0.663,
+   "live_lag_mean": 0.151,
+   "updates": 12,
+   "final": {
+    "text": "就是很温馨的一些场景什么的"
+   }
+  },
+  {
+   "id": 27,
+   "start": 230.374,
+   "end": 233.772,
+   "first_caption": 0.818,
+   "final_latency": 0.698,
+   "live_lag_mean": 0.106,
+   "updates": 13,
+   "final": {
+    "text": "就是可以起到起到一个很好的宣传效果"
+   }
+  },
+  {
+   "id": 28,
+   "start": 234.374,
+   "end": 234.988,
+   "first_caption": 1.238,
+   "final_latency": 0.642,
+   "live_lag_mean": 0.624,
+   "updates": 1,
+   "final": {
+    "text": "嗯"
+   }
+  },
+  {
+   "id": 29,
+   "start": 236.262,
+   "end": 237.58,
+   "first_caption": 0.72,
+   "final_latency": 0.684,
+   "live_lag_mean": 0.296,
+   "updates": 4,
+   "final": {
+    "text": "还有就是"
+   }
+  },
+  {
+   "id": 30,
+   "start": 238.182,
+   "end": 255.484,
+   "first_caption": 0.82,
+   "final_latency": 0.256,
+   "live_lag_mean": 0.023,
+   "updates": 66,
+   "final": {
+    "text": "嗯， 咱可以就是促进就是这个打折优惠， 就是每次就是不同种类的蛋糕， 嗯不不限于一种， 嗯让顾客有机会品尝到店内的每种蛋糕。就是比如说在嗯节日期间有优惠"
+   }
+  },
+  {
+   "id": 31,
+   "start": 255.686,
+   "end": 262.572,
+   "first_caption": 0.72,
+   "final_latency": 0.677,
+   "live_lag_mean": 0.067,
+   "updates": 25,
+   "final": {
+    "text": "你比如说买大大蛋糕送小蛋糕， 也可以办理这个优惠积积分卡。嗯"
+   }
+  },
+  {
+   "id": 32,
+   "start": 264.07,
+   "end": 266.092,
+   "first_caption": 0.82,
+   "final_latency": 0.679,
+   "live_lag_mean": 0.165,
+   "updates": 8,
+   "final": {
+    "text": "嗯， 还有就是这个"
+   }
+  },
+  {
+   "id": 33,
+   "start": 268.07,
+   "end": 281.196,
+   "first_caption": 0.518,
+   "final_latency": 0.644,
+   "live_lag_mean": 0.032,
+   "updates": 46,
+   "final": {
+    "text": "嗯嗯这个蛋糕店的这个人群分类就是呃一方面就是这个学校的在线在校学生， 嗯就是年级吧就是十八到二十六左右。嗯"
+   }
+  },
+  {
+   "id": 34,
+   "start": 282.374,
+   "end": 287.18,
+   "first_caption": 1.122,
+   "final_latency": 0.671,
+   "live_lag_mean": 0.109,
+   "updates": 19,
+   "final": {
+    "text": "嗯呃主要就是他们的就是经济来源来自于父母嘛"
+   }
+  },
+  {
+   "id": 35,
+   "start": 287.686,
+   "end": 292.588,
+   "first_caption": 0.818,
+   "final_latency": 0.661,
+   "live_lag_mean": 0.079,
+   "updates": 18,
+   "final": {
+    "text": "嗯， 就是销售肯定就是不会太贵的这种商品"
+   }
+  }
+ ],
+ "score": {
+  "cer": 0.0407,
+  "sub": 21,
+  "del": 17,
+  "ins": 6,
+  "ref_tokens": 1080,
+  "hyp_tokens": 1069,
+  "reference": "data/zh_meeting_reference_5min.txt"
+ }
+}

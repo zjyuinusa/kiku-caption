@@ -1,0 +1,777 @@
+{
+ "model": "sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11 (nemotron, lang=zh)",
+ "segments_file": "data/segments_zh_ascend.json",
+ "threads": 4,
+ "chunk_sec": 0.1,
+ "load_sec": 3.66,
+ "occupancy": 0.125,
+ "decode_call_sec": {
+  "mean": 0.079,
+  "p50": 0.075,
+  "p90": 0.086,
+  "max": 0.223
+ },
+ "first_caption_sec": {
+  "mean": 1.152,
+  "p50": 0.885,
+  "p90": 1.82,
+  "max": 3.674
+ },
+ "live_lag_sec": {
+  "mean": 0.217,
+  "p50": 0.148,
+  "p90": 0.46,
+  "max": 0.628
+ },
+ "final_latency_from_speech_end_sec": {
+  "mean": 0.685,
+  "p50": 0.674,
+  "p90": 0.748,
+  "max": 0.912
+ },
+ "peak_rss_mb": 0,
+ "hypothesis": "嗯, 就是帮人类做很多 work对啊想法在未来有可能, 但是现在的话就是第二龙 VTO 对因为现在的我认为现在的 AI 比如说在绑面自动驾驶方面嗯, 我们还是不能够 SAI因为这东西我们不能我们不能不能够把就是冷命去全部堵在 A 去全部压在 AI 身上嗯, 因为如果你让 AI 去 D 个 c c万一他他 AI 做出了一个错误的判断可能就是但是我觉得会关系到一个 PAS 你觉得一个, 我觉得姓名说是一个空间体的问题就是也像你说的分阶段能小学跟初衷被量可以多一点因为像你说可能当时的难度比较低, 然后控运时间比较多可以多一点, 而且因为小学生的姿势力比较差嘛所以可能多做一点作业对他们来说可以强的话他们的 M 啊什么的然后到高高中的时候, 我觉得作业还是有必要的, 因为某种程度上来说作业还是能让我们有对学到的一些空, 很有一进一步的运用直到怎么去理解和掌握, 但是不应该太多, 就是还是要留出一些时间, 让我们自己去首先呢, 我要问, 就是有没有一个 C, 就是说可以停车, 就学习不应该是整天嗯对而且现在好像高中不是高高上海, 我觉得就是改成什么对于我来不分文就是对于人来人类来说, 这是都是一个就是对于两对于无论是哪个选择都是一个哈 THT嗯, 那你呃, 当初为什么选择来 US想了一件就比如这能逃那嗯 w US它是要电脑我一嗯, 被抗",
+ "segments_detail": [
+  {
+   "id": 0,
+   "start": 0.678,
+   "end": 3.18,
+   "first_caption": 0.875,
+   "final_latency": 0.686,
+   "live_lag_mean": 0.185,
+   "updates": 5,
+   "final": {
+    "text": "嗯, 就是帮人类做很多 work"
+   }
+  },
+  {
+   "id": 1,
+   "start": 4.262,
+   "end": 4.78,
+   "first_caption": 1.146,
+   "final_latency": 0.724,
+   "live_lag_mean": 0.628,
+   "updates": 1,
+   "final": {
+    "text": "对啊"
+   }
+  },
+  {
+   "id": 2,
+   "start": 12.966,
+   "end": 13.484,
+   "first_caption": null,
+   "final_latency": 0.71,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 3,
+   "start": 15.27,
+   "end": 15.692,
+   "first_caption": null,
+   "final_latency": 0.736,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 4,
+   "start": 16.582,
+   "end": 17.196,
+   "first_caption": 1.213,
+   "final_latency": 0.677,
+   "live_lag_mean": 0.599,
+   "updates": 1,
+   "final": {
+    "text": "想法"
+   }
+  },
+  {
+   "id": 5,
+   "start": 19.782,
+   "end": 23.372,
+   "first_caption": 0.871,
+   "final_latency": 0.669,
+   "live_lag_mean": 0.071,
+   "updates": 6,
+   "final": {
+    "text": "在未来有可能, 但是现在的话"
+   }
+  },
+  {
+   "id": 6,
+   "start": 23.974,
+   "end": 26.284,
+   "first_caption": 0.873,
+   "final_latency": 0.669,
+   "live_lag_mean": 0.299,
+   "updates": 5,
+   "final": {
+    "text": "就是第二龙 VTO 对"
+   }
+  },
+  {
+   "id": 7,
+   "start": 26.886,
+   "end": 32.492,
+   "first_caption": 0.882,
+   "final_latency": 0.665,
+   "live_lag_mean": 0.14,
+   "updates": 8,
+   "final": {
+    "text": "因为现在的我认为现在的 AI 比如说在"
+   }
+  },
+  {
+   "id": 8,
+   "start": 33.158,
+   "end": 36.172,
+   "first_caption": 2.569,
+   "final_latency": 0.687,
+   "live_lag_mean": 0.25,
+   "updates": 3,
+   "final": {
+    "text": "绑面自动驾驶方面"
+   }
+  },
+  {
+   "id": 9,
+   "start": 36.582,
+   "end": 39.5,
+   "first_caption": 1.38,
+   "final_latency": 0.747,
+   "live_lag_mean": 0.298,
+   "updates": 5,
+   "final": {
+    "text": "嗯, 我们还是不能够 SAI"
+   }
+  },
+  {
+   "id": 10,
+   "start": 40.358,
+   "end": 43.276,
+   "first_caption": 0.885,
+   "final_latency": 0.763,
+   "live_lag_mean": 0.215,
+   "updates": 4,
+   "final": {
+    "text": "因为这东西我们不能"
+   }
+  },
+  {
+   "id": 11,
+   "start": 44.166,
+   "end": 45.9,
+   "first_caption": 1.374,
+   "final_latency": 0.643,
+   "live_lag_mean": 0.322,
+   "updates": 2,
+   "final": {
+    "text": "我们不能"
+   }
+  },
+  {
+   "id": 12,
+   "start": 46.47,
+   "end": 47.596,
+   "first_caption": 0.875,
+   "final_latency": 0.668,
+   "live_lag_mean": 0.333,
+   "updates": 2,
+   "final": {
+    "text": "不能够把"
+   }
+  },
+  {
+   "id": 13,
+   "start": 48.358,
+   "end": 49.676,
+   "first_caption": 0.876,
+   "final_latency": 0.677,
+   "live_lag_mean": 0.076,
+   "updates": 2,
+   "final": {
+    "text": "就是冷命"
+   }
+  },
+  {
+   "id": 14,
+   "start": 50.278,
+   "end": 54.7,
+   "first_caption": 0.88,
+   "final_latency": 0.666,
+   "live_lag_mean": 0.148,
+   "updates": 8,
+   "final": {
+    "text": "去全部堵在 A 去全部压在 AI 身上"
+   }
+  },
+  {
+   "id": 15,
+   "start": 55.078,
+   "end": 59.084,
+   "first_caption": 0.875,
+   "final_latency": 0.74,
+   "live_lag_mean": 0.212,
+   "updates": 8,
+   "final": {
+    "text": "嗯, 因为如果你让 AI 去 D 个 c c"
+   }
+  },
+  {
+   "id": 16,
+   "start": 59.974,
+   "end": 60.588,
+   "first_caption": null,
+   "final_latency": 0.663,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 17,
+   "start": 61.574,
+   "end": 62.572,
+   "first_caption": 0.878,
+   "final_latency": 0.683,
+   "live_lag_mean": 0.38,
+   "updates": 2,
+   "final": {
+    "text": "万一"
+   }
+  },
+  {
+   "id": 18,
+   "start": 63.078,
+   "end": 67.692,
+   "first_caption": 0.879,
+   "final_latency": 0.75,
+   "live_lag_mean": 0.182,
+   "updates": 5,
+   "final": {
+    "text": "他他 AI 做出了一个错误的判断"
+   }
+  },
+  {
+   "id": 19,
+   "start": 68.966,
+   "end": 71.084,
+   "first_caption": 0.886,
+   "final_latency": 0.676,
+   "live_lag_mean": 0.078,
+   "updates": 2,
+   "final": {
+    "text": "可能就是"
+   }
+  },
+  {
+   "id": 20,
+   "start": 71.878,
+   "end": 77.388,
+   "first_caption": 0.893,
+   "final_latency": 0.667,
+   "live_lag_mean": 0.134,
+   "updates": 10,
+   "final": {
+    "text": "但是我觉得会关系到一个 PAS 你觉得一个, 我觉得姓名说是一个空间体的问题"
+   }
+  },
+  {
+   "id": 21,
+   "start": 77.862,
+   "end": 81.996,
+   "first_caption": 0.876,
+   "final_latency": 0.664,
+   "live_lag_mean": 0.148,
+   "updates": 7,
+   "final": {
+    "text": "就是也像你说的分阶段能小学跟初衷"
+   }
+  },
+  {
+   "id": 22,
+   "start": 82.566,
+   "end": 83.98,
+   "first_caption": 0.868,
+   "final_latency": 0.659,
+   "live_lag_mean": 0.243,
+   "updates": 3,
+   "final": {
+    "text": "被量可以多一点"
+   }
+  },
+  {
+   "id": 23,
+   "start": 84.486,
+   "end": 90.796,
+   "first_caption": 0.876,
+   "final_latency": 0.737,
+   "live_lag_mean": 0.123,
+   "updates": 11,
+   "final": {
+    "text": "因为像你说可能当时的难度比较低, 然后控运时间比较多可以多一点, 而且"
+   }
+  },
+  {
+   "id": 24,
+   "start": 91.27,
+   "end": 93.9,
+   "first_caption": 0.882,
+   "final_latency": 0.642,
+   "live_lag_mean": 0.174,
+   "updates": 5,
+   "final": {
+    "text": "因为小学生的姿势力比较差嘛"
+   }
+  },
+  {
+   "id": 25,
+   "start": 94.566,
+   "end": 100.076,
+   "first_caption": 0.887,
+   "final_latency": 0.67,
+   "live_lag_mean": 0.146,
+   "updates": 9,
+   "final": {
+    "text": "所以可能多做一点作业对他们来说可以强的话他们的 M 啊什么的"
+   }
+  },
+  {
+   "id": 26,
+   "start": 100.486,
+   "end": 106.476,
+   "first_caption": 0.886,
+   "final_latency": 0.688,
+   "live_lag_mean": 0.127,
+   "updates": 11,
+   "final": {
+    "text": "然后到高高中的时候, 我觉得作业还是有必要的, 因为某种程度上来说"
+   }
+  },
+  {
+   "id": 27,
+   "start": 106.886,
+   "end": 113.9,
+   "first_caption": 0.874,
+   "final_latency": 0.641,
+   "live_lag_mean": 0.076,
+   "updates": 11,
+   "final": {
+    "text": "作业还是能让我们有对学到的一些空, 很有一进一步的运用"
+   }
+  },
+  {
+   "id": 28,
+   "start": 114.47,
+   "end": 118.092,
+   "first_caption": 0.878,
+   "final_latency": 0.649,
+   "live_lag_mean": 0.076,
+   "updates": 6,
+   "final": {
+    "text": "直到怎么去理解和掌握, 但是"
+   }
+  },
+  {
+   "id": 29,
+   "start": 118.566,
+   "end": 122.7,
+   "first_caption": 0.885,
+   "final_latency": 0.641,
+   "live_lag_mean": 0.079,
+   "updates": 7,
+   "final": {
+    "text": "不应该太多, 就是还是要留出一些时间, 让我们自己去"
+   }
+  },
+  {
+   "id": 30,
+   "start": 123.686,
+   "end": 132.076,
+   "first_caption": 1.372,
+   "final_latency": 0.685,
+   "live_lag_mean": 0.119,
+   "updates": 12,
+   "final": {
+    "text": "首先呢, 我要问, 就是有没有一个 C, 就是说可以停车, 就学习不应该是整天"
+   }
+  },
+  {
+   "id": 31,
+   "start": 132.678,
+   "end": 135.692,
+   "first_caption": null,
+   "final_latency": 0.654,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 32,
+   "start": 136.774,
+   "end": 139.692,
+   "first_caption": null,
+   "final_latency": 0.717,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 33,
+   "start": 146.47,
+   "end": 147.276,
+   "first_caption": 0.871,
+   "final_latency": 0.658,
+   "live_lag_mean": 0.071,
+   "updates": 1,
+   "final": {
+    "text": "嗯对"
+   }
+  },
+  {
+   "id": 34,
+   "start": 147.878,
+   "end": 148.972,
+   "first_caption": 0.871,
+   "final_latency": 0.682,
+   "live_lag_mean": 0.335,
+   "updates": 2,
+   "final": {
+    "text": "而且现在好像"
+   }
+  },
+  {
+   "id": 35,
+   "start": 150.374,
+   "end": 156.78,
+   "first_caption": 1.376,
+   "final_latency": 0.672,
+   "live_lag_mean": 0.077,
+   "updates": 9,
+   "final": {
+    "text": "高中不是高高上海, 我觉得就是改成什么对于我来"
+   }
+  },
+  {
+   "id": 36,
+   "start": 157.478,
+   "end": 162.7,
+   "first_caption": 0.879,
+   "final_latency": 0.645,
+   "live_lag_mean": 0.074,
+   "updates": 7,
+   "final": {
+    "text": "不分文就是对于人来人类来说, 这是都是一个"
+   }
+  },
+  {
+   "id": 37,
+   "start": 163.078,
+   "end": 169.676,
+   "first_caption": 1.971,
+   "final_latency": 0.678,
+   "live_lag_mean": 0.132,
+   "updates": 9,
+   "final": {
+    "text": "就是对于两对于无论是哪个选择都是一个哈 THT"
+   }
+  },
+  {
+   "id": 38,
+   "start": 170.566,
+   "end": 171.788,
+   "first_caption": 1.82,
+   "final_latency": 0.748,
+   "live_lag_mean": 0.598,
+   "updates": 1,
+   "final": {
+    "text": "嗯, 那你"
+   }
+  },
+  {
+   "id": 39,
+   "start": 172.678,
+   "end": 174.988,
+   "first_caption": 0.883,
+   "final_latency": 0.673,
+   "live_lag_mean": 0.298,
+   "updates": 5,
+   "final": {
+    "text": "呃, 当初为什么选择来 US"
+   }
+  },
+  {
+   "id": 40,
+   "start": 175.878,
+   "end": 176.78,
+   "first_caption": null,
+   "final_latency": 0.652,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 41,
+   "start": 188.774,
+   "end": 189.196,
+   "first_caption": null,
+   "final_latency": 0.668,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 42,
+   "start": 192.166,
+   "end": 192.972,
+   "first_caption": 0.956,
+   "final_latency": 0.912,
+   "live_lag_mean": 0.44,
+   "updates": 2,
+   "final": {
+    "text": "想了一件"
+   }
+  },
+  {
+   "id": 43,
+   "start": 194.758,
+   "end": 195.5,
+   "first_caption": 0.959,
+   "final_latency": 0.865,
+   "live_lag_mean": 0.46,
+   "updates": 2,
+   "final": {
+    "text": "就比如"
+   }
+  },
+  {
+   "id": 44,
+   "start": 198.886,
+   "end": 199.5,
+   "first_caption": null,
+   "final_latency": 0.847,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 45,
+   "start": 205.382,
+   "end": 205.772,
+   "first_caption": null,
+   "final_latency": 0.681,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 46,
+   "start": 215.462,
+   "end": 215.98,
+   "first_caption": null,
+   "final_latency": 0.667,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 47,
+   "start": 224.486,
+   "end": 225.196,
+   "first_caption": 1.287,
+   "final_latency": 0.726,
+   "live_lag_mean": 0.614,
+   "updates": 2,
+   "final": {
+    "text": "这能逃"
+   }
+  },
+  {
+   "id": 48,
+   "start": 226.566,
+   "end": 234.7,
+   "first_caption": 1.369,
+   "final_latency": 0.635,
+   "live_lag_mean": 0.076,
+   "updates": 4,
+   "final": {
+    "text": "那嗯 w US"
+   }
+  },
+  {
+   "id": 49,
+   "start": 243.078,
+   "end": 243.5,
+   "first_caption": null,
+   "final_latency": 0.657,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 50,
+   "start": 244.262,
+   "end": 245.484,
+   "first_caption": null,
+   "final_latency": 0.732,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 51,
+   "start": 252.966,
+   "end": 269.084,
+   "first_caption": 1.379,
+   "final_latency": 0.262,
+   "live_lag_mean": 0.079,
+   "updates": 1,
+   "final": {
+    "text": "它是要电脑"
+   }
+  },
+  {
+   "id": 52,
+   "start": 269.67,
+   "end": 270.38,
+   "first_caption": null,
+   "final_latency": 0.738,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 53,
+   "start": 270.886,
+   "end": 271.884,
+   "first_caption": null,
+   "final_latency": 0.651,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 54,
+   "start": 272.582,
+   "end": 279.884,
+   "first_caption": 3.674,
+   "final_latency": 0.658,
+   "live_lag_mean": 0.074,
+   "updates": 1,
+   "final": {
+    "text": "我"
+   }
+  },
+  {
+   "id": 55,
+   "start": 280.358,
+   "end": 281.1,
+   "first_caption": null,
+   "final_latency": 0.644,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 56,
+   "start": 281.862,
+   "end": 283.276,
+   "first_caption": null,
+   "final_latency": 0.676,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 57,
+   "start": 284.358,
+   "end": 286.892,
+   "first_caption": 0.874,
+   "final_latency": 0.652,
+   "live_lag_mean": 0.074,
+   "updates": 1,
+   "final": {
+    "text": "一"
+   }
+  },
+  {
+   "id": 58,
+   "start": 287.558,
+   "end": 288.172,
+   "first_caption": null,
+   "final_latency": 0.674,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 59,
+   "start": 288.678,
+   "end": 294.38,
+   "first_caption": null,
+   "final_latency": 0.75,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 60,
+   "start": 294.982,
+   "end": 298.572,
+   "first_caption": 1.978,
+   "final_latency": 0.689,
+   "live_lag_mean": 0.078,
+   "updates": 1,
+   "final": {
+    "text": "嗯, 被抗"
+   }
+  }
+ ],
+ "score": {
+  "cer": 0.4164,
+  "sub": 75,
+  "del": 204,
+  "ins": 5,
+  "ref_tokens": 682,
+  "hyp_tokens": 483,
+  "reference": "data/zh_ascend_reference_5min.txt"
+ }
+}

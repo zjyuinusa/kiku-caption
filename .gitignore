@@ -1,0 +1,35 @@
+# Editor / OS
+.vs/
+.vscode/
+*.user
+.pytest_cache/
+__pycache__/
+
+# Release / publish artefacts (produced by scripts/publish-rust.ps1; not source)
+/publish/
+*.zip
+*.zip.sha256
+
+# Runtime artefacts (user data / logs must never be committed). Anchored to the repo root.
+/logs/
+/Meetings/
+
+# Local secrets / user-specific config (PROJECT.md 5.6, 13)
+appsettings.*.local.json
+secrets.json
+*.secret
+
+# Downloaded models (user/runtime data, not source)
+/models/
+
+# Bundled tools: binaries are built or downloaded locally, only .gitkeep is committed.
+tools/ffmpeg/*
+!tools/ffmpeg/.gitkeep
+tools/sherpa-onnx/*
+!tools/sherpa-onnx/.gitkeep
+tools/azure-speech/*
+!tools/azure-speech/.gitkeep
+
+# Rust build output
+/rust/target/
+/rust/crates/kiku-app/gen/

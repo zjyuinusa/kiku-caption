@@ -1,0 +1,777 @@
+{
+ "model": "sherpa-onnx-streaming-zipformer-multi-zh-hans-2023-12-12 (zipformer, lang=auto)",
+ "segments_file": "data/segments_zh_ascend.json",
+ "threads": 4,
+ "chunk_sec": 0.1,
+ "load_sec": 2.28,
+ "occupancy": 0.045,
+ "decode_call_sec": {
+  "mean": 0.016,
+  "p50": 0.016,
+  "p90": 0.019,
+  "max": 0.029
+ },
+ "first_caption_sec": {
+  "mean": 0.722,
+  "p50": 0.716,
+  "p90": 1.066,
+  "max": 1.915
+ },
+ "live_lag_sec": {
+  "mean": 0.158,
+  "p50": 0.089,
+  "p90": 0.518,
+  "max": 0.556
+ },
+ "final_latency_from_speech_end_sec": {
+  "mean": 0.567,
+  "p50": 0.573,
+  "p90": 0.589,
+  "max": 0.598
+ },
+ "peak_rss_mb": 0,
+ "hypothesis": "能就是把人类做很多对啊更多想法在未来有可能但是现在的话就是第二轮外突因为现在的我认为现在的AI比如说在方面自动驾驶方面嗯我们还是不能够穿水呀因为这东西我们不能我们不能不能够把就是冷面去全部堵在全部压在AI身上嗯因为如果你那AI去JAPPLE CA你万一他每个MACTAKAI做出了一个错误的判断可能就是但是我觉得会关系到一个拍摄者的一个我觉得是一个空调停的问题就是也像你说的分阶段不能小学跟初中北两可以多一点因为像你说可能当时的难度比较低然后空时间比较多可以多一点而且因为小学生的知识力比较差嘛所以可能多做一点作业对他们来说可以强化他们的腐呀什么的然后到高高中的时候我觉得作业还是有必要的因为某种程度上来说注意还是能让我们有对学到的一些控制能有一些进一步的运用直到怎么去理解和掌握但是不应该太多就是还是要留出一些时间让我们自己去首先呢我要问就是有没有一个圈意思就是说可以停车但对嗯嗯啊你们TET AZM嗯对而且现在好像高中不是考高考我觉得就是对于我来部分文明这是对于人来人类来说这都是一个就是HATRES 所以对于两对于无论是哪个选择都是一个哈嗯那你当初为什么选择爱EVESTYDOWMST嗯想要一件就比如嗯嗯嗯冰糖那嗯玩游去冲凑到多一次的迪斯特他不是要电脑看谁的包子迪斯尼POS SOUST一幅银行空一丝么肯定肯定两方面其实反应就应声称ORL嗯李康",
+ "segments_detail": [
+  {
+   "id": 0,
+   "start": 0.678,
+   "end": 3.18,
+   "first_caption": 1.014,
+   "final_latency": 0.581,
+   "live_lag_mean": 0.015,
+   "updates": 5,
+   "final": {
+    "text": "能就是把人类做很多"
+   }
+  },
+  {
+   "id": 1,
+   "start": 4.262,
+   "end": 4.78,
+   "first_caption": 1.053,
+   "final_latency": 0.586,
+   "live_lag_mean": 0.543,
+   "updates": 2,
+   "final": {
+    "text": "对啊"
+   }
+  },
+  {
+   "id": 2,
+   "start": 12.966,
+   "end": 13.484,
+   "first_caption": null,
+   "final_latency": 0.572,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 3,
+   "start": 15.27,
+   "end": 15.692,
+   "first_caption": 0.313,
+   "final_latency": 0.567,
+   "live_lag_mean": 0.268,
+   "updates": 2,
+   "final": {
+    "text": "更多"
+   }
+  },
+  {
+   "id": 4,
+   "start": 16.582,
+   "end": 17.196,
+   "first_caption": 0.631,
+   "final_latency": 0.551,
+   "live_lag_mean": 0.269,
+   "updates": 2,
+   "final": {
+    "text": "想法"
+   }
+  },
+  {
+   "id": 5,
+   "start": 19.782,
+   "end": 23.372,
+   "first_caption": 0.717,
+   "final_latency": 0.589,
+   "live_lag_mean": 0.015,
+   "updates": 8,
+   "final": {
+    "text": "在未来有可能但是现在的话"
+   }
+  },
+  {
+   "id": 6,
+   "start": 23.974,
+   "end": 26.284,
+   "first_caption": 0.716,
+   "final_latency": 0.585,
+   "live_lag_mean": 0.017,
+   "updates": 6,
+   "final": {
+    "text": "就是第二轮外突"
+   }
+  },
+  {
+   "id": 7,
+   "start": 26.886,
+   "end": 32.492,
+   "first_caption": 0.318,
+   "final_latency": 0.562,
+   "live_lag_mean": 0.059,
+   "updates": 12,
+   "final": {
+    "text": "因为现在的我认为现在的AI比如说在"
+   }
+  },
+  {
+   "id": 8,
+   "start": 33.158,
+   "end": 36.172,
+   "first_caption": 1.915,
+   "final_latency": 0.591,
+   "live_lag_mean": 0.123,
+   "updates": 5,
+   "final": {
+    "text": "方面自动驾驶方面"
+   }
+  },
+  {
+   "id": 9,
+   "start": 36.582,
+   "end": 39.5,
+   "first_caption": 0.721,
+   "final_latency": 0.582,
+   "live_lag_mean": 0.083,
+   "updates": 8,
+   "final": {
+    "text": "嗯我们还是不能够穿水呀"
+   }
+  },
+  {
+   "id": 10,
+   "start": 40.358,
+   "end": 43.276,
+   "first_caption": 0.32,
+   "final_latency": 0.598,
+   "live_lag_mean": 0.096,
+   "updates": 7,
+   "final": {
+    "text": "因为这东西我们不能"
+   }
+  },
+  {
+   "id": 11,
+   "start": 44.166,
+   "end": 45.9,
+   "first_caption": 1.318,
+   "final_latency": 0.59,
+   "live_lag_mean": 0.187,
+   "updates": 3,
+   "final": {
+    "text": "我们不能"
+   }
+  },
+  {
+   "id": 12,
+   "start": 46.47,
+   "end": 47.596,
+   "first_caption": 0.323,
+   "final_latency": 0.597,
+   "live_lag_mean": 0.158,
+   "updates": 4,
+   "final": {
+    "text": "不能够把"
+   }
+  },
+  {
+   "id": 13,
+   "start": 48.358,
+   "end": 49.676,
+   "first_caption": 0.718,
+   "final_latency": 0.595,
+   "live_lag_mean": 0.149,
+   "updates": 4,
+   "final": {
+    "text": "就是冷面"
+   }
+  },
+  {
+   "id": 14,
+   "start": 50.278,
+   "end": 54.7,
+   "first_caption": 1.014,
+   "final_latency": 0.578,
+   "live_lag_mean": 0.075,
+   "updates": 9,
+   "final": {
+    "text": "去全部堵在全部压在AI身上"
+   }
+  },
+  {
+   "id": 15,
+   "start": 55.078,
+   "end": 59.084,
+   "first_caption": 0.717,
+   "final_latency": 0.584,
+   "live_lag_mean": 0.112,
+   "updates": 11,
+   "final": {
+    "text": "嗯因为如果你那AI去JAPPLE CA"
+   }
+  },
+  {
+   "id": 16,
+   "start": 59.974,
+   "end": 60.588,
+   "first_caption": 0.631,
+   "final_latency": 0.552,
+   "live_lag_mean": 0.017,
+   "updates": 1,
+   "final": {
+    "text": "你"
+   }
+  },
+  {
+   "id": 17,
+   "start": 61.574,
+   "end": 62.572,
+   "first_caption": 1.013,
+   "final_latency": 0.594,
+   "live_lag_mean": 0.28,
+   "updates": 2,
+   "final": {
+    "text": "万一"
+   }
+  },
+  {
+   "id": 18,
+   "start": 63.078,
+   "end": 67.692,
+   "first_caption": 0.718,
+   "final_latency": 0.571,
+   "live_lag_mean": 0.062,
+   "updates": 11,
+   "final": {
+    "text": "他每个MACTAKAI做出了一个错误的判断"
+   }
+  },
+  {
+   "id": 19,
+   "start": 68.966,
+   "end": 71.084,
+   "first_caption": 0.316,
+   "final_latency": 0.573,
+   "live_lag_mean": 0.145,
+   "updates": 4,
+   "final": {
+    "text": "可能就是"
+   }
+  },
+  {
+   "id": 20,
+   "start": 71.878,
+   "end": 77.388,
+   "first_caption": 0.316,
+   "final_latency": 0.567,
+   "live_lag_mean": 0.048,
+   "updates": 16,
+   "final": {
+    "text": "但是我觉得会关系到一个拍摄者的一个我觉得是一个空调停的问题"
+   }
+  },
+  {
+   "id": 21,
+   "start": 77.862,
+   "end": 81.996,
+   "first_caption": 0.317,
+   "final_latency": 0.544,
+   "live_lag_mean": 0.016,
+   "updates": 11,
+   "final": {
+    "text": "就是也像你说的分阶段不能小学跟初中"
+   }
+  },
+  {
+   "id": 22,
+   "start": 82.566,
+   "end": 83.98,
+   "first_caption": 1.014,
+   "final_latency": 0.588,
+   "live_lag_mean": 0.188,
+   "updates": 3,
+   "final": {
+    "text": "北两可以多一点"
+   }
+  },
+  {
+   "id": 23,
+   "start": 84.486,
+   "end": 90.796,
+   "first_caption": 0.315,
+   "final_latency": 0.56,
+   "live_lag_mean": 0.042,
+   "updates": 19,
+   "final": {
+    "text": "因为像你说可能当时的难度比较低然后空时间比较多可以多一点而且"
+   }
+  },
+  {
+   "id": 24,
+   "start": 91.27,
+   "end": 93.9,
+   "first_caption": 0.317,
+   "final_latency": 0.563,
+   "live_lag_mean": 0.072,
+   "updates": 9,
+   "final": {
+    "text": "因为小学生的知识力比较差嘛"
+   }
+  },
+  {
+   "id": 25,
+   "start": 94.566,
+   "end": 100.076,
+   "first_caption": 0.317,
+   "final_latency": 0.575,
+   "live_lag_mean": 0.016,
+   "updates": 14,
+   "final": {
+    "text": "所以可能多做一点作业对他们来说可以强化他们的腐呀什么的"
+   }
+  },
+  {
+   "id": 26,
+   "start": 100.486,
+   "end": 106.476,
+   "first_caption": 0.317,
+   "final_latency": 0.583,
+   "live_lag_mean": 0.048,
+   "updates": 16,
+   "final": {
+    "text": "然后到高高中的时候我觉得作业还是有必要的因为某种程度上来说"
+   }
+  },
+  {
+   "id": 27,
+   "start": 106.886,
+   "end": 113.9,
+   "first_caption": 0.718,
+   "final_latency": 0.555,
+   "live_lag_mean": 0.016,
+   "updates": 17,
+   "final": {
+    "text": "注意还是能让我们有对学到的一些控制能有一些进一步的运用"
+   }
+  },
+  {
+   "id": 28,
+   "start": 114.47,
+   "end": 118.092,
+   "first_caption": 0.317,
+   "final_latency": 0.568,
+   "live_lag_mean": 0.072,
+   "updates": 9,
+   "final": {
+    "text": "直到怎么去理解和掌握但是"
+   }
+  },
+  {
+   "id": 29,
+   "start": 118.566,
+   "end": 122.7,
+   "first_caption": 0.313,
+   "final_latency": 0.558,
+   "live_lag_mean": 0.059,
+   "updates": 12,
+   "final": {
+    "text": "不应该太多就是还是要留出一些时间让我们自己去"
+   }
+  },
+  {
+   "id": 30,
+   "start": 123.686,
+   "end": 132.076,
+   "first_caption": 1.02,
+   "final_latency": 0.585,
+   "live_lag_mean": 0.019,
+   "updates": 15,
+   "final": {
+    "text": "首先呢我要问就是有没有一个圈意思就是说可以停车"
+   }
+  },
+  {
+   "id": 31,
+   "start": 132.678,
+   "end": 135.692,
+   "first_caption": 1.318,
+   "final_latency": 0.564,
+   "live_lag_mean": 0.018,
+   "updates": 2,
+   "final": {
+    "text": "但对"
+   }
+  },
+  {
+   "id": 32,
+   "start": 136.774,
+   "end": 139.692,
+   "first_caption": 0.317,
+   "final_latency": 0.567,
+   "live_lag_mean": 0.016,
+   "updates": 7,
+   "final": {
+    "text": "嗯嗯啊你们TET AZM"
+   }
+  },
+  {
+   "id": 33,
+   "start": 146.47,
+   "end": 147.276,
+   "first_caption": 0.716,
+   "final_latency": 0.587,
+   "live_lag_mean": 0.278,
+   "updates": 2,
+   "final": {
+    "text": "嗯对"
+   }
+  },
+  {
+   "id": 34,
+   "start": 147.878,
+   "end": 148.972,
+   "first_caption": 0.316,
+   "final_latency": 0.587,
+   "live_lag_mean": 0.148,
+   "updates": 4,
+   "final": {
+    "text": "而且现在好像"
+   }
+  },
+  {
+   "id": 35,
+   "start": 150.374,
+   "end": 156.78,
+   "first_caption": 0.715,
+   "final_latency": 0.561,
+   "live_lag_mean": 0.058,
+   "updates": 12,
+   "final": {
+    "text": "高中不是考高考我觉得就是对于我来"
+   }
+  },
+  {
+   "id": 36,
+   "start": 157.478,
+   "end": 162.7,
+   "first_caption": 0.715,
+   "final_latency": 0.554,
+   "live_lag_mean": 0.015,
+   "updates": 13,
+   "final": {
+    "text": "部分文明这是对于人来人类来说这都是一个"
+   }
+  },
+  {
+   "id": 37,
+   "start": 163.078,
+   "end": 169.676,
+   "first_caption": 0.716,
+   "final_latency": 0.586,
+   "live_lag_mean": 0.017,
+   "updates": 17,
+   "final": {
+    "text": "就是HATRES 所以对于两对于无论是哪个选择都是一个哈"
+   }
+  },
+  {
+   "id": 38,
+   "start": 170.566,
+   "end": 171.788,
+   "first_caption": 1.016,
+   "final_latency": 0.581,
+   "live_lag_mean": 0.364,
+   "updates": 3,
+   "final": {
+    "text": "嗯那你"
+   }
+  },
+  {
+   "id": 39,
+   "start": 172.678,
+   "end": 174.988,
+   "first_caption": 0.718,
+   "final_latency": 0.572,
+   "live_lag_mean": 0.089,
+   "updates": 7,
+   "final": {
+    "text": "当初为什么选择爱EVESTY"
+   }
+  },
+  {
+   "id": 40,
+   "start": 175.878,
+   "end": 176.78,
+   "first_caption": 0.715,
+   "final_latency": 0.581,
+   "live_lag_mean": 0.275,
+   "updates": 2,
+   "final": {
+    "text": "DOWMST"
+   }
+  },
+  {
+   "id": 41,
+   "start": 188.774,
+   "end": 189.196,
+   "first_caption": 0.944,
+   "final_latency": 0.572,
+   "live_lag_mean": 0.522,
+   "updates": 1,
+   "final": {
+    "text": "嗯"
+   }
+  },
+  {
+   "id": 42,
+   "start": 192.166,
+   "end": 192.972,
+   "first_caption": 0.718,
+   "final_latency": 0.587,
+   "live_lag_mean": 0.372,
+   "updates": 3,
+   "final": {
+    "text": "想要一件"
+   }
+  },
+  {
+   "id": 43,
+   "start": 194.758,
+   "end": 195.5,
+   "first_caption": 0.318,
+   "final_latency": 0.555,
+   "live_lag_mean": 0.266,
+   "updates": 2,
+   "final": {
+    "text": "就比如"
+   }
+  },
+  {
+   "id": 44,
+   "start": 198.886,
+   "end": 199.5,
+   "first_caption": 1.133,
+   "final_latency": 0.556,
+   "live_lag_mean": 0.519,
+   "updates": 1,
+   "final": {
+    "text": "嗯"
+   }
+  },
+  {
+   "id": 45,
+   "start": 205.382,
+   "end": 205.772,
+   "first_caption": 0.946,
+   "final_latency": 0.586,
+   "live_lag_mean": 0.556,
+   "updates": 1,
+   "final": {
+    "text": "嗯"
+   }
+  },
+  {
+   "id": 46,
+   "start": 215.462,
+   "end": 215.98,
+   "first_caption": 1.066,
+   "final_latency": 0.577,
+   "live_lag_mean": 0.548,
+   "updates": 1,
+   "final": {
+    "text": "嗯"
+   }
+  },
+  {
+   "id": 47,
+   "start": 224.486,
+   "end": 225.196,
+   "first_caption": 1.228,
+   "final_latency": 0.562,
+   "live_lag_mean": 0.518,
+   "updates": 1,
+   "final": {
+    "text": "冰糖"
+   }
+  },
+  {
+   "id": 48,
+   "start": 226.566,
+   "end": 234.7,
+   "first_caption": 0.713,
+   "final_latency": 0.553,
+   "live_lag_mean": 0.015,
+   "updates": 7,
+   "final": {
+    "text": "那嗯玩游去冲凑到"
+   }
+  },
+  {
+   "id": 49,
+   "start": 243.078,
+   "end": 243.5,
+   "first_caption": null,
+   "final_latency": 0.556,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 50,
+   "start": 244.262,
+   "end": 245.484,
+   "first_caption": 0.714,
+   "final_latency": 0.577,
+   "live_lag_mean": 0.188,
+   "updates": 3,
+   "final": {
+    "text": "多一次的迪斯特"
+   }
+  },
+  {
+   "id": 51,
+   "start": 252.966,
+   "end": 269.084,
+   "first_caption": 0.718,
+   "final_latency": 0.178,
+   "live_lag_mean": 0.016,
+   "updates": 12,
+   "final": {
+    "text": "他不是要电脑看谁的包子迪斯尼POS SOUST"
+   }
+  },
+  {
+   "id": 52,
+   "start": 269.67,
+   "end": 270.38,
+   "first_caption": null,
+   "final_latency": 0.576,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 53,
+   "start": 270.886,
+   "end": 271.884,
+   "first_caption": null,
+   "final_latency": 0.57,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 54,
+   "start": 272.582,
+   "end": 279.884,
+   "first_caption": null,
+   "final_latency": 0.566,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 55,
+   "start": 280.358,
+   "end": 281.1,
+   "first_caption": null,
+   "final_latency": 0.556,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 56,
+   "start": 281.862,
+   "end": 283.276,
+   "first_caption": null,
+   "final_latency": 0.576,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 57,
+   "start": 284.358,
+   "end": 286.892,
+   "first_caption": 1.013,
+   "final_latency": 0.56,
+   "live_lag_mean": 0.188,
+   "updates": 6,
+   "final": {
+    "text": "一幅银行空一丝"
+   }
+  },
+  {
+   "id": 58,
+   "start": 287.558,
+   "end": 288.172,
+   "first_caption": null,
+   "final_latency": 0.568,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 59,
+   "start": 288.678,
+   "end": 294.38,
+   "first_caption": 0.715,
+   "final_latency": 0.586,
+   "live_lag_mean": 0.092,
+   "updates": 14,
+   "final": {
+    "text": "么肯定肯定两方面其实反应就应声称ORL"
+   }
+  },
+  {
+   "id": 60,
+   "start": 294.982,
+   "end": 298.572,
+   "first_caption": 1.013,
+   "final_latency": 0.584,
+   "live_lag_mean": 0.016,
+   "updates": 3,
+   "final": {
+    "text": "嗯李康"
+   }
+  }
+ ],
+ "score": {
+  "cer": 0.4413,
+  "sub": 131,
+  "del": 162,
+  "ins": 8,
+  "ref_tokens": 682,
+  "hyp_tokens": 528,
+  "reference": "data/zh_ascend_reference_5min.txt"
+ }
+}

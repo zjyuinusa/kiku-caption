@@ -1,0 +1,92 @@
+[
+ {
+  "clip": "ascend",
+  "name": "greedy, tail 0.6",
+  "mer": 24.63,
+  "recall": "16/22",
+  "false_insertions": 0,
+  "negative_insertions": 0,
+  "rtf": 0.175,
+  "hypothesis": "嗯， 就是帮人类做很多 work对啊很这个想在未来有可能， 但是现在的话就是 stay a long way to go. 对因为现在的我认为现在的 AI, 比如说Self-driving for me, 自动驾驶方面嗯我们还是不能够 trust ai因为这东西我们不It's too risky. 我们不不能够就是人命去全部堵在 A 去全部压在 ai 身上嗯， 因为如果你让 AI 去 drive a car万一他他 make a mistake ai 做出了一个错误的判断可能就是但是我觉得会关系到一个 pythe 的一个说是一个 quitting 的问题就是也像你说的分阶段， 可能小学跟初中被量可以多一因为像你说可能当时的难度比较低， 然后空余时间比较多， 可以多一点， 而因为小学生的知识力比较差嘛所以可能多做一点作业， 对他们来说可以强化他们的 memory 啊什么的然后到高高中的时候， 我觉得作业还是有必要的。因为某种程度上来说作业还是能让能有对学到的一些 concepts, 能有一些进一步的运用知道怎么去理解和掌握，不应该太多， 就是还是要留出一些时间让我们自己首先呢我要问就是有没有一个 choice, 就是说可以停车整天doing homeworkson on imitated uh exams嗯， 对而且现在好高中不是考高考上海就是改成什么对我来不分文理， 就是对于人来人类来说， 这是都是一个就是 hard choice. 所以对于两对于无论是哪个选择都是一个 hard choice嗯， 那你呃， 当初为什么选择来 U S teamDo Master嗯显而易见就比嗯嗯嗯天那嗯 why you choose Hong Kong instead of other foreign countries like US or AustraliaSo it's the dist他不是要电脑 consider about the distance problem when I when I face this problem of uh choosing the universities. But my parents prefer me to study in Hong Kong because it's close to my hometownSo afterSerious discussion with my parents. I also besides the distance issue, I also considered aboutcareer issuI mean, if I study in hong kongMore convenient for me to find jobs in Shenzhen or otherbig cities in many china"
+ },
+ {
+  "clip": "ascend",
+  "name": "greedy, tail 1.2",
+  "mer": 22.73,
+  "recall": "16/22",
+  "false_insertions": 0,
+  "negative_insertions": 0,
+  "rtf": 0.219,
+  "hypothesis": "嗯， 就是帮人类做很多 work对啊很多这个想法在未来有可能， 但是现在的话就是 stay a long way to go. 对因为现在的我认为现在的 AI, 比如说在Self-driving for me, 自动驾驶方面嗯我们还是不能够 trust ai因为这东西我们不能It's too risky. 我们不能不能够把就是人命去全部堵在 A 去全部压在 ai 身上嗯， 因为如果你让 AI 去 drive a car万一他他 make a mistake ai 做出了一个错误的判断可能就是但是我觉得会关系到一个 pythe 的一个说是一个 quitting 的问题就是也像你说的分阶段， 可能小学跟初中被量可以多一点因为像你说可能当时的难度比较低， 然后空余时间比较多， 可以多一点， 而且因为小学生的知识力比较差嘛所以可能多做一点作业， 对他们来说可以强化他们的 memory 啊什么的然后到高高中的时候， 我觉得作业还是有必要的。因为某种程度上来说作业还是能让能有对学到的一些 concepts, 能有一些进一步的运用知道怎么去理解和掌握， 但是不应该太多， 就是还是要留出一些时间让我们自己去首先呢我要问就是有没有一个 choice, 就是说可以停车整天doing homeworks andon on imitated uh exams嗯， 对而且现在好像高中不是考高考上海就是改成什么对我来不分文理， 就是对于人来人类来说， 这是都是一个就是 hard choice. 所以对于两对于无论是哪个选择都是一个 hard choice嗯， 那你呃， 当初为什么选择来 U S teamDo Master嗯显而易见就比如嗯嗯嗯天那嗯 why you choose Hong Kong instead of other foreign countries like US or AustraliaSo it's the distance他不是要电脑 consider about the distance problem when I when I face this problem of uh choosing the universities. But my parents prefer me to study in Hong Kong because it's close to my hometown.So afterSerious discussion with my parents. I also besides the distance issue, I also considered aboutcareer issuI mean, if I study in hong kong isMore convenient for me to find jobs in Shenzhen or otherbig cities in many china"
+ },
+ {
+  "clip": "ascend",
+  "name": "greedy, tail 2.0",
+  "mer": 22.58,
+  "recall": "16/22",
+  "false_insertions": 0,
+  "negative_insertions": 0,
+  "rtf": 0.283,
+  "hypothesis": "嗯， 就是帮人类做很多 work对啊很多这个想法在未来有可能， 但是现在的话就是 stay a long way to go. 对因为现在的我认为现在的 AI, 比如说在Self-driving for me, 自动驾驶方面嗯我们还是不能够 trust ai因为这东西我们不能It's too risky. 我们不能不能够把就是人命去全部堵在 A 去全部压在 ai 身上嗯， 因为如果你让 AI 去 drive a car你万一他他 make a mistake ai 做出了一个错误的判断可能就是但是我觉得会关系到一个 pythe 的一个说是一个 quitting 的问题就是也像你说的分阶段， 可能小学跟初中被量可以多一点因为像你说可能当时的难度比较低， 然后空余时间比较多， 可以多一点， 而且因为小学生的知识力比较差嘛所以可能多做一点作业， 对他们来说可以强化他们的 memory 啊什么的然后到高高中的时候， 我觉得作业还是有必要的。因为某种程度上来说作业还是能让能有对学到的一些 concepts, 能有一些进一步的运用知道怎么去理解和掌握， 但是不应该太多， 就是还是要留出一些时间让我们自己去首先呢我要问就是有没有一个 choice, 就是说可以停车整天doing homeworks andon on imitated uh exams嗯， 对而且现在好像高中不是考高考上海就是改成什么对我来不分文理， 就是对于人来人类来说， 这是都是一个就是 hard choice. 所以对于两对于无论是哪个选择都是一个 hard choice嗯， 那你呃， 当初为什么选择来 U S teamDo Master嗯显而易见就比如嗯嗯嗯天那嗯 why you choose Hong Kong instead of other foreign countries like US or AustraliaSo it's the distance他不是要电脑 consider about the distance problem when I when I face this problem of uh choosing the universities. But my parents prefer me to study in Hong Kong because it's close to my hometown.So afterSerious discussion with my parents. I also besides the distance issue, I also considered aboutcareer issuI mean, if I study in hong kong isMore convenient for me to find jobs in Shenzhen or otherbig cities in many china"
+ },
+ {
+  "clip": "ascend",
+  "name": "greedy, file, lead 0",
+  "mer": 27.27,
+  "recall": "14/22",
+  "false_insertions": 0,
+  "negative_insertions": 0,
+  "rtf": 0.187,
+  "hypothesis": "嗯， 就是帮人类做很多 work想法在未来有可能， 但是现在的话This is still a long way to go.因为现在的我认为现在的 AI, 比如说在self driving for me and 自动驾驶方面嗯， 我们还是不能够 trust AI因为这东西我们不能risky, 我们不能不能够把就是人命可以全部堵在 a 去全部压在 ai 身上嗯， 因为如果你让 AI 去 drive a carY 一How make a mistake, ai 做出了一个错误的判断可能就是但是我觉得会关系到一个 passenger 的一个性命说是一个 quitty 的问题就是也像你说的分阶段可能小学跟初中所以量可以多一点因为像你说可能当时的难度比较低， 然后空时间比较多， 可以多一点。而且因为小学生的知识力比较差嘛对， 可能多做一点作业， 对他们来说可以强化他们的 memory 啊什么的然后到高高中的时候， 我觉得作业还是有必要的。因为某种程度上来说作业还是能让能有对学到的一些 concepts 能有一些进一步的运用然后怎么去理解和掌握， 但是不应该太多， 就是还是要留出一些时间， 让我们自己去首先呢呃我要问就是有没有一个 choice， 就是说可以停车， 整天Um, doing homeworksUm, on unimitated uh exams嗯， 对而且现在好像高中不是考高考上我觉得就是改成什么对于我来不分纹理就是对于人来人类来说， 这都是一个This is hard choice 对于两对于无论是哪个选择都是一个 hard choice嗯， 那你呃， 当初为什么选择来 us teamMarston就比如嗯那嗯 why you choose Hong instead of other foreign countries like US or AustraliaConsider about the distance problem. When I when I face this problem of uh choosing the universities. But my parents prefer me to study in Hong Kong because it's close to my hometownSo afterMy parents. I also besides the distance issue, I also consider aboutare real esoIf I study in Hong Kong ismore convenient for me to find jobs in Shenzhen or otherUm, big big cities in many China"
+ },
+ {
+  "clip": "ascend",
+  "name": "greedy, file, lead 0.5",
+  "mer": 24.78,
+  "recall": "15/22",
+  "false_insertions": 0,
+  "negative_insertions": 0,
+  "rtf": 0.206,
+  "hypothesis": "可能就是帮人类做很多 work对啊我的想法在未来有可能， 但是现在的话就是 stay a long way to go.因为现在的我认为现在的 AI, 比如说在Self driving for me, 自动驾驶方面嗯， 我们还是不能够 trust ai因为这东西我们不能It's risky, 我们不能不能够把这是冷命可以全部堵在 a 去全部压在 ai 身上嗯因为如果你让 AI 去 drive a car万一他他 make a mistake ai 做出了一个错误的判断可能就是但是我觉得婚会关系到一个 pysenger 的一个说是一个 quitting 的问题就是也像你说的分阶段可能小学跟初中所以量可以多一点因为像你说可能当时的难度比较低， 然后空余时间比较多， 可以多一点， 而且因为小学生的知识力比较差嘛所以可能多做一点作业， 对他们来说可以强化他们的 memory 啊什么的然后到高高中的时候， 我觉得作业还是有必要的。因为某种程度上来说作业还是能让能有对学到的一些 concepts, 能有一些进一步的运用我知道怎么去理解和掌握， 但是我不应该太多， 就是还是要留出一些时间让我们自己去首先呢我要问就是有没有一个 choice, 就是说可以停车整天doing homeworks andon imitated exams嗯， 对而且现在好像高中不是考高考上就是改成什么对于我来不分文理就是对于人来人类来说， 这是都是一个就是 hard choice 对于两对于无论是哪个选择都是一个 hard choice嗯， 那你呃， 当初为什么选择来 U S teamDo Master嗯显而易见就比如嗯嗯嗯任涛那 why you choose Hong Kong instead of other foreign countries like US or AustraliaIt's the distance还不是要电脑 consider about distance problem when I when I face this problem of uh choosing the universities. But my parents prefer me to study in Hong Kong because it's close to my hometown.So afterSurious discussion with my parents. I also besides the distance issue, I also consider aboutperio isIf I study in hong kong ismore convenient for me to find jobs in Shenzhen or otherUm, big a big cities in many china"
+ },
+ {
+  "clip": "ascend",
+  "name": "beam",
+  "mer": 22.14,
+  "recall": "15/22",
+  "false_insertions": 0,
+  "negative_insertions": 0,
+  "rtf": 0.23,
+  "hypothesis": "嗯， 就是帮人类做很多 work对啊很多这个想法在未来有可能， 但是现在的话就是 stay a long way to go. 对因为现在的我认为现在的 AI, 比如说在Self-driving for me and 自动驾驶方面嗯， 我们还是不能够 trust ai因为这东西我们不能It's too risky. 我们不能不能够把就是人命去全部堵在 a 去全部压在 ai 身上嗯， 因为如果你让 AI 去 drive a car你万一他他 make a mistake AI 做出了一个错误的判断可能就是但是我觉得会关系到一个 pysenger 的一个说是一个 quitting 的问题就是也像你说的分阶段， 可能小学跟初中被量可以多一点因为像你说， 可能当时的难度比较低， 然后空余时间比较多， 可以多一点， 而且因为小学生的知识力比较差嘛所以可能多做一点作业， 对他们来说可以强化他们的 memory 啊什么的然后到高高中的时候， 我觉得作业还是有必要的。因为某种程度上来说作业还是能让能有对学到的一些 concepts, 能有一些进一步的运用知道怎么去理解和掌握， 但是不应该太多， 就是还是要留出一些时间， 让我们自己去首先呢呃我要问就是有没有一个 choice, 就是说可以停车， 整天But um doing homeworks andimitated uh exams嗯， 对而且现在好像高中不是考高考上海， 我觉得就是改成什么对于我来不分文理， 就是对于人来人类来说， 这是都是一个就是 hard choice. 所以对于两对于无论是哪个选择， 都是一个 hard choice嗯， 那你呃， 当初为什么选择来 U S teamDo Marston嗯显而易见就比如嗯嗯嗯陈涛那嗯 why you choose Hong Kong instead of all other foreign countries like US or AustraliaSo it's the distance他不是要电脑 consider about the distance problem when I when I face this problem of uh choosing the universities. But my parents prefer me to study in Hong Kong because it's close to my hometown.So afterSerious discussion with my parents. I also, besides the distance issue, I also considered about thecareer issueI mean, if I study in Hong Kong, itmore convenient for me to find jobs in Shenzhen or otherUm, big a big cities in many china"
+ },
+ {
+  "clip": "ascend",
+  "name": "beam + hw 1.5",
+  "mer": 21.7,
+  "recall": "17/22",
+  "false_insertions": 0,
+  "negative_insertions": 0,
+  "rtf": 0.256,
+  "hypothesis": "嗯， 就是帮人类做很多 work对啊很多这个想法在未来有可能， 但是现在的话就是 stay a long way to go. 对因为现在的我认为现在的 AI, 比如说在Self-driving for me and 自动驾驶方面嗯， 我们还是不能够 trust AI因为这东西我们不能It's too risky. 我们不能不能够把就是人命去全部堵在 a 去全部压在 ai 身上嗯， 因为如果你让 AI 去 drive a car你万一他他 make a mistake ai 做出了一个错误的判断可能就是但是我觉得会关系到一个 Passenger 的一个我觉得说是一个 quity 的问题就是也像你说的分阶段， 可能小学跟初中被量可以多一点因为像你说， 可能当时的难度比较低， 然后空余时间比较多， 可以多一点， 而且因为小学生的知识力比较差嘛所以可能多做一点作业， 对他们来说可以强化他们的 memory 啊什么的然后到高高中的时候， 我觉得作业还是有必要的。因为某种程度上来说作业还是能让能有对学到的一些 concepts, 能有一些进一步的运用知道怎么去理解和掌握， 但是不应该太多， 就是还是要留出一些时间， 让我们自己去首先呢呃我要问就是有没有一个 choice, 就是说可以停车， 整天But um doing homeworks andimitated uh exams嗯， 对而且现在好像高中不是考高考上海， 我觉得就是改成什么对于我来不分文理， 就是对于人来人类来说， 这是都是一个就是 hard choice. 所以对于两对于无论是哪个选择都是一个 hard choice嗯， 那你呃， 当初为什么选择来 US teamDo Master嗯显而易见就比如嗯嗯嗯陈涛那嗯 why you choose Hong Kong instead of all other foreign countries like US or AustraliaSo it's the distance他不是要电脑 consider about the distance problem when I when I face this problem of uh choosing the universities. But my parents prefer me to study in Hong Kong because it's close to my hometown.So afterSerious discussion with my parents. I also, besides the distance issue, I also considered about thecareer issueI mean, if I study in Hong Kong, itmore convenient for me to find jobs in Shenzhen or otherUm, big a big cities in many china"
+ },
+ {
+  "clip": "ascend",
+  "name": "beam + hw 3.0",
+  "mer": 21.41,
+  "recall": "17/22",
+  "false_insertions": 0,
+  "negative_insertions": 0,
+  "rtf": 0.236,
+  "hypothesis": "嗯， 就是帮人类做很多 work对啊很多这个想法在未来有可能， 但是现在的话就是 stay a long way to go. 对因为现在的我认为现在的 AI, 比如说在Self driving for me and 自动驾驶方面嗯， 我们还是不能够 trust AI因为这东西我们不能It's too risky. 我们不能不能够把就是人命去全部堵在 a 去全部压在 ai 身上嗯， 因为如果你让 AI 去 drive a car你万一他他 make a mistake ai 做出了一个错误的判断可能就是但是我觉得会关系到一个 Passenger 的一个我觉得说是一个 quity 的问题就是也像你说的分阶段， 可能小学跟初中被量可以多一点因为像你说， 可能当时的难度比较低， 然后空余时间比较多， 可以多一点， 而且因为小学生的知识力比较差嘛所以可能多做一点作业， 对他们来说可以强化他们的 memory 啊什么的然后到高高中的时候， 我觉得作业还是有必要的。因为某种程度上来说作业还是能让能有对学到的一些 concepts, 能有一些进一步的运用知道怎么去理解和掌握， 但是不应该太多， 就是还是要留出一些时间， 让我们自己去首先呢呃我要问就是有没有一个 choice, 就是说可以停车， 整天But um doing homeworks andimitated uh exams嗯， 对而且现在好像高中不是考高考上海， 我觉得就是改成什么对于我来不分文理， 就是对于人来人类来说， 这是都是一个就是 hard choice. 所以对于两对于无论是哪个选择都是一个 hard choice嗯， 那你呃， 当初为什么选择来 USTDo Master嗯显而易见就比如嗯嗯嗯陈涛那嗯 why you choose Hong Kong instead of all other foreign countries like US or AustraliaSo it's the distance他不是要电脑 consider about the distance problem when I when I face this problem of uh choosing the universities. But my parents prefer me to study in Hong Kong because it's close to my hometown. HongSo afterSerious discussion with my parents. I also, besides the distance issue, I also considered about thecareer issueI mean, if I study in Hong Kong, itMore convenient for me to find jobs in Shenzhen or otherUm, big a big cities in many china"
+ },
+ {
+  "clip": "ascend",
+  "name": "beam + negative 1.5",
+  "mer": 22.14,
+  "recall": "15/22",
+  "false_insertions": 0,
+  "negative_insertions": 0,
+  "rtf": 0.306,
+  "hypothesis": "嗯， 就是帮人类做很多 work对啊很多这个想法在未来有可能， 但是现在的话就是 stay a long way to go. 对因为现在的我认为现在的 AI, 比如说在Self-driving for me and 自动驾驶方面嗯， 我们还是不能够 trust ai因为这东西我们不能It's too risky. 我们不能不能够把就是人命去全部堵在 a 去全部压在 ai 身上嗯， 因为如果你让 AI 去 drive a car你万一他他 make a mistake AI 做出了一个错误的判断可能就是但是我觉得会关系到一个 pysenger 的一个说是一个 quitting 的问题就是也像你说的分阶段， 可能小学跟初中被量可以多一点因为像你说， 可能当时的难度比较低， 然后空余时间比较多， 可以多一点， 而且因为小学生的知识力比较差嘛所以可能多做一点作业， 对他们来说可以强化他们的 memory 啊什么的然后到高高中的时候， 我觉得作业还是有必要的。因为某种程度上来说作业还是能让能有对学到的一些 concepts, 能有一些进一步的运用知道怎么去理解和掌握， 但是不应该太多， 就是还是要留出一些时间， 让我们自己去首先呢呃我要问就是有没有一个 choice, 就是说可以停车， 整天But um doing homeworks andimitated uh exams嗯， 对而且现在好像高中不是考高考上海， 我觉得就是改成什么对于我来不分文理， 就是对于人来人类来说， 这是都是一个就是 hard choice. 所以对于两对于无论是哪个选择， 都是一个 hard choice嗯， 那你呃， 当初为什么选择来 U S teamDo Marston嗯显而易见就比如嗯嗯嗯陈涛那嗯 why you choose Hong Kong instead of all other foreign countries like US or AustraliaSo it's the distance他不是要电脑 consider about the distance problem when I when I face this problem of uh choosing the universities. But my parents prefer me to study in Hong Kong because it's close to my hometown.So afterSerious discussion with my parents. I also, besides the distance issue, I also considered about thecareer issueI mean, if I study in hong kong, itmore convenient for me to find jobs in Shenzhen or otherUm, big a big cities in many china"
+ }
+]

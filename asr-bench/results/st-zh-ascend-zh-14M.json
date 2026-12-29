@@ -1,0 +1,777 @@
+{
+ "model": "sherpa-onnx-streaming-zipformer-zh-14M-2023-02-23 (zipformer, lang=auto)",
+ "segments_file": "data/segments_zh_ascend.json",
+ "threads": 4,
+ "chunk_sec": 0.1,
+ "load_sec": 0.7,
+ "occupancy": 0.02,
+ "decode_call_sec": {
+  "mean": 0.007,
+  "p50": 0.007,
+  "p90": 0.009,
+  "max": 0.016
+ },
+ "first_caption_sec": {
+  "mean": 0.756,
+  "p50": 0.609,
+  "p90": 1.207,
+  "max": 1.606
+ },
+ "live_lag_sec": {
+  "mean": 0.073,
+  "p50": 0.009,
+  "p90": 0.184,
+  "max": 0.533
+ },
+ "final_latency_from_speech_end_sec": {
+  "mean": 0.534,
+  "p50": 0.54,
+  "p90": 0.556,
+  "max": 0.571
+ },
+ "peak_rss_mb": 0,
+ "hypothesis": "就是八路做很多沃尔克对啊多想法未来有可能但是现在的话就是第二第二轮维特高对因为现在的我认为现在的爱比如说在要抓一方面自动驾驶方面我们还是不能够插手因为这东西我们不能我们不能不能够把就是冷漠全部堵在去全部压在A安身上因为如果你让恋爱去专访卡你它每个米恩爱做出了一个错误的判断可能就是但是我觉得会关系到一个拍摄影角的一个我觉得你来说是一个空调题的问题就是也像你说的分阶段可能小学跟初中被量可以多一点因为像你说的可能当时的难度比较低然后空时间比较多可以多一点而且因为小学生的知识里比较差嘛所以可能多做一点作业对他们来说可以强化他们的内容什么的然后到高中的时候我觉得作业还是有必要的因为某种程度上来说作业还是能让我们能有对学到的一些控帅很有一进一步地运用知道怎么去理解和掌握但是不应该太多就是还是要留出一些时间让我们自己去首先呢我要问就是有没有一个圈子就是说可以停车就学习不应该是整天德云和莫斯你们推荐一再对而且现在好像高中不是靠高考上我觉得就是该成什么对于我来不分我就是对于人来人类来说这都是一个就是哈车意思所以对于两对无论是哪个选择都是一个哈圈意思那你当初为什么选择因为挺对我妈对了老爷见就比如金元汤那我还有去仓库你在的发了时候人抗吹万一万多一次的迪斯特斯她不是热爱电动看谁的耳闻我哪一去温暖费普罗文秋因布尔斯特意爸妈也陪我打电影虹口比克斯比斯克斯特红茶阿特其实卡路斯来陪我爱我手比赛的第四天一宿可是得保了还没有爱斯大利银虹口里死我肯定肯定年风没吃过饭也就是硬生生啊得考贝克斯特每点穿的",
+ "segments_detail": [
+  {
+   "id": 0,
+   "start": 0.678,
+   "end": 3.18,
+   "first_caption": 0.914,
+   "final_latency": 0.564,
+   "live_lag_mean": 0.118,
+   "updates": 5,
+   "final": {
+    "text": "就是八路做很多沃尔克"
+   }
+  },
+  {
+   "id": 1,
+   "start": 4.262,
+   "end": 4.78,
+   "first_caption": 1.051,
+   "final_latency": 0.571,
+   "live_lag_mean": 0.533,
+   "updates": 1,
+   "final": {
+    "text": "对啊"
+   }
+  },
+  {
+   "id": 2,
+   "start": 12.966,
+   "end": 13.484,
+   "first_caption": null,
+   "final_latency": 0.566,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 3,
+   "start": 15.27,
+   "end": 15.692,
+   "first_caption": 0.945,
+   "final_latency": 0.564,
+   "live_lag_mean": 0.523,
+   "updates": 1,
+   "final": {
+    "text": "多"
+   }
+  },
+  {
+   "id": 4,
+   "start": 16.582,
+   "end": 17.196,
+   "first_caption": 0.614,
+   "final_latency": 0.529,
+   "live_lag_mean": 0.014,
+   "updates": 1,
+   "final": {
+    "text": "想法"
+   }
+  },
+  {
+   "id": 5,
+   "start": 19.782,
+   "end": 23.372,
+   "first_caption": 0.906,
+   "final_latency": 0.553,
+   "live_lag_mean": 0.007,
+   "updates": 7,
+   "final": {
+    "text": "未来有可能但是现在的话"
+   }
+  },
+  {
+   "id": 6,
+   "start": 23.974,
+   "end": 26.284,
+   "first_caption": 0.607,
+   "final_latency": 0.54,
+   "live_lag_mean": 0.08,
+   "updates": 7,
+   "final": {
+    "text": "就是第二第二轮维特高对"
+   }
+  },
+  {
+   "id": 7,
+   "start": 26.886,
+   "end": 32.492,
+   "first_caption": 0.605,
+   "final_latency": 0.528,
+   "live_lag_mean": 0.057,
+   "updates": 10,
+   "final": {
+    "text": "因为现在的我认为现在的爱比如说在"
+   }
+  },
+  {
+   "id": 8,
+   "start": 33.158,
+   "end": 36.172,
+   "first_caption": 0.605,
+   "final_latency": 0.557,
+   "live_lag_mean": 0.007,
+   "updates": 6,
+   "final": {
+    "text": "要抓一方面自动驾驶方面"
+   }
+  },
+  {
+   "id": 9,
+   "start": 36.582,
+   "end": 39.5,
+   "first_caption": 0.908,
+   "final_latency": 0.532,
+   "live_lag_mean": 0.008,
+   "updates": 6,
+   "final": {
+    "text": "我们还是不能够插手"
+   }
+  },
+  {
+   "id": 10,
+   "start": 40.358,
+   "end": 43.276,
+   "first_caption": 0.606,
+   "final_latency": 0.552,
+   "live_lag_mean": 0.081,
+   "updates": 7,
+   "final": {
+    "text": "因为这东西我们不能"
+   }
+  },
+  {
+   "id": 11,
+   "start": 44.166,
+   "end": 45.9,
+   "first_caption": 1.208,
+   "final_latency": 0.532,
+   "live_lag_mean": 0.174,
+   "updates": 3,
+   "final": {
+    "text": "我们不能"
+   }
+  },
+  {
+   "id": 12,
+   "start": 46.47,
+   "end": 47.596,
+   "first_caption": 0.609,
+   "final_latency": 0.534,
+   "live_lag_mean": 0.01,
+   "updates": 2,
+   "final": {
+    "text": "不能够把"
+   }
+  },
+  {
+   "id": 13,
+   "start": 48.358,
+   "end": 49.676,
+   "first_caption": 0.609,
+   "final_latency": 0.556,
+   "live_lag_mean": 0.009,
+   "updates": 2,
+   "final": {
+    "text": "就是冷漠"
+   }
+  },
+  {
+   "id": 14,
+   "start": 50.278,
+   "end": 54.7,
+   "first_caption": 0.907,
+   "final_latency": 0.528,
+   "live_lag_mean": 0.009,
+   "updates": 7,
+   "final": {
+    "text": "全部堵在去全部压在A安身上"
+   }
+  },
+  {
+   "id": 15,
+   "start": 55.078,
+   "end": 59.084,
+   "first_caption": 0.909,
+   "final_latency": 0.546,
+   "live_lag_mean": 0.066,
+   "updates": 9,
+   "final": {
+    "text": "因为如果你让恋爱去专访卡"
+   }
+  },
+  {
+   "id": 16,
+   "start": 59.974,
+   "end": 60.588,
+   "first_caption": 0.607,
+   "final_latency": 0.533,
+   "live_lag_mean": 0.007,
+   "updates": 1,
+   "final": {
+    "text": "你"
+   }
+  },
+  {
+   "id": 17,
+   "start": 61.574,
+   "end": 62.572,
+   "first_caption": null,
+   "final_latency": 0.562,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 18,
+   "start": 63.078,
+   "end": 67.692,
+   "first_caption": 0.609,
+   "final_latency": 0.543,
+   "live_lag_mean": 0.009,
+   "updates": 8,
+   "final": {
+    "text": "它每个米恩爱做出了一个错误的判断"
+   }
+  },
+  {
+   "id": 19,
+   "start": 68.966,
+   "end": 71.084,
+   "first_caption": 0.609,
+   "final_latency": 0.547,
+   "live_lag_mean": 0.18,
+   "updates": 3,
+   "final": {
+    "text": "可能就是"
+   }
+  },
+  {
+   "id": 20,
+   "start": 71.878,
+   "end": 77.388,
+   "first_caption": 0.609,
+   "final_latency": 0.547,
+   "live_lag_mean": 0.041,
+   "updates": 16,
+   "final": {
+    "text": "但是我觉得会关系到一个拍摄影角的一个我觉得你来说是一个空调题的问题"
+   }
+  },
+  {
+   "id": 21,
+   "start": 77.862,
+   "end": 81.996,
+   "first_caption": 0.608,
+   "final_latency": 0.527,
+   "live_lag_mean": 0.008,
+   "updates": 10,
+   "final": {
+    "text": "就是也像你说的分阶段可能小学跟初中"
+   }
+  },
+  {
+   "id": 22,
+   "start": 82.566,
+   "end": 83.98,
+   "first_caption": 0.609,
+   "final_latency": 0.554,
+   "live_lag_mean": 0.139,
+   "updates": 4,
+   "final": {
+    "text": "被量可以多一点"
+   }
+  },
+  {
+   "id": 23,
+   "start": 84.486,
+   "end": 90.796,
+   "first_caption": 0.609,
+   "final_latency": 0.528,
+   "live_lag_mean": 0.009,
+   "updates": 15,
+   "final": {
+    "text": "因为像你说的可能当时的难度比较低然后空时间比较多可以多一点而且"
+   }
+  },
+  {
+   "id": 24,
+   "start": 91.27,
+   "end": 93.9,
+   "first_caption": 0.609,
+   "final_latency": 0.524,
+   "live_lag_mean": 0.009,
+   "updates": 6,
+   "final": {
+    "text": "因为小学生的知识里比较差嘛"
+   }
+  },
+  {
+   "id": 25,
+   "start": 94.566,
+   "end": 100.076,
+   "first_caption": 0.606,
+   "final_latency": 0.554,
+   "live_lag_mean": 0.006,
+   "updates": 12,
+   "final": {
+    "text": "所以可能多做一点作业对他们来说可以强化他们的内容什么的"
+   }
+  },
+  {
+   "id": 26,
+   "start": 100.486,
+   "end": 106.476,
+   "first_caption": 0.606,
+   "final_latency": 0.54,
+   "live_lag_mean": 0.007,
+   "updates": 15,
+   "final": {
+    "text": "然后到高中的时候我觉得作业还是有必要的因为某种程度上来说"
+   }
+  },
+  {
+   "id": 27,
+   "start": 106.886,
+   "end": 113.9,
+   "first_caption": 0.606,
+   "final_latency": 0.519,
+   "live_lag_mean": 0.006,
+   "updates": 17,
+   "final": {
+    "text": "作业还是能让我们能有对学到的一些控帅很有一进一步地运用"
+   }
+  },
+  {
+   "id": 28,
+   "start": 114.47,
+   "end": 118.092,
+   "first_caption": 0.607,
+   "final_latency": 0.53,
+   "live_lag_mean": 0.079,
+   "updates": 7,
+   "final": {
+    "text": "知道怎么去理解和掌握但是"
+   }
+  },
+  {
+   "id": 29,
+   "start": 118.566,
+   "end": 122.7,
+   "first_caption": 0.308,
+   "final_latency": 0.521,
+   "live_lag_mean": 0.051,
+   "updates": 11,
+   "final": {
+    "text": "不应该太多就是还是要留出一些时间让我们自己去"
+   }
+  },
+  {
+   "id": 30,
+   "start": 123.686,
+   "end": 132.076,
+   "first_caption": 0.906,
+   "final_latency": 0.546,
+   "live_lag_mean": 0.007,
+   "updates": 15,
+   "final": {
+    "text": "首先呢我要问就是有没有一个圈子就是说可以停车就学习不应该是整天"
+   }
+  },
+  {
+   "id": 31,
+   "start": 132.678,
+   "end": 135.692,
+   "first_caption": 1.606,
+   "final_latency": 0.534,
+   "live_lag_mean": 0.007,
+   "updates": 3,
+   "final": {
+    "text": "德云和莫斯"
+   }
+  },
+  {
+   "id": 32,
+   "start": 136.774,
+   "end": 139.692,
+   "first_caption": 1.605,
+   "final_latency": 0.53,
+   "live_lag_mean": 0.006,
+   "updates": 3,
+   "final": {
+    "text": "你们推荐一再"
+   }
+  },
+  {
+   "id": 33,
+   "start": 146.47,
+   "end": 147.276,
+   "first_caption": 1.336,
+   "final_latency": 0.547,
+   "live_lag_mean": 0.53,
+   "updates": 1,
+   "final": {
+    "text": "对"
+   }
+  },
+  {
+   "id": 34,
+   "start": 147.878,
+   "end": 148.972,
+   "first_caption": 0.607,
+   "final_latency": 0.554,
+   "live_lag_mean": 0.007,
+   "updates": 2,
+   "final": {
+    "text": "而且现在好像"
+   }
+  },
+  {
+   "id": 35,
+   "start": 150.374,
+   "end": 156.78,
+   "first_caption": 0.607,
+   "final_latency": 0.545,
+   "live_lag_mean": 0.044,
+   "updates": 14,
+   "final": {
+    "text": "高中不是靠高考上我觉得就是该成什么对于我来"
+   }
+  },
+  {
+   "id": 36,
+   "start": 157.478,
+   "end": 162.7,
+   "first_caption": 0.606,
+   "final_latency": 0.523,
+   "live_lag_mean": 0.006,
+   "updates": 12,
+   "final": {
+    "text": "不分我就是对于人来人类来说这都是一个"
+   }
+  },
+  {
+   "id": 37,
+   "start": 163.078,
+   "end": 169.676,
+   "first_caption": 0.607,
+   "final_latency": 0.55,
+   "live_lag_mean": 0.044,
+   "updates": 14,
+   "final": {
+    "text": "就是哈车意思所以对于两对无论是哪个选择都是一个哈圈意思"
+   }
+  },
+  {
+   "id": 38,
+   "start": 170.566,
+   "end": 171.788,
+   "first_caption": 1.207,
+   "final_latency": 0.529,
+   "live_lag_mean": 0.007,
+   "updates": 1,
+   "final": {
+    "text": "那你"
+   }
+  },
+  {
+   "id": 39,
+   "start": 172.678,
+   "end": 174.988,
+   "first_caption": 0.605,
+   "final_latency": 0.536,
+   "live_lag_mean": 0.11,
+   "updates": 5,
+   "final": {
+    "text": "当初为什么选择因为挺"
+   }
+  },
+  {
+   "id": 40,
+   "start": 175.878,
+   "end": 176.78,
+   "first_caption": 0.605,
+   "final_latency": 0.536,
+   "live_lag_mean": 0.006,
+   "updates": 2,
+   "final": {
+    "text": "对我妈对了"
+   }
+  },
+  {
+   "id": 41,
+   "start": 188.774,
+   "end": 189.196,
+   "first_caption": null,
+   "final_latency": 0.529,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 42,
+   "start": 192.166,
+   "end": 192.972,
+   "first_caption": 0.606,
+   "final_latency": 0.551,
+   "live_lag_mean": 0.27,
+   "updates": 2,
+   "final": {
+    "text": "老爷见"
+   }
+  },
+  {
+   "id": 43,
+   "start": 194.758,
+   "end": 195.5,
+   "first_caption": 0.608,
+   "final_latency": 0.525,
+   "live_lag_mean": 0.008,
+   "updates": 1,
+   "final": {
+    "text": "就比如"
+   }
+  },
+  {
+   "id": 44,
+   "start": 198.886,
+   "end": 199.5,
+   "first_caption": null,
+   "final_latency": 0.519,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 45,
+   "start": 205.382,
+   "end": 205.772,
+   "first_caption": null,
+   "final_latency": 0.555,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 46,
+   "start": 215.462,
+   "end": 215.98,
+   "first_caption": null,
+   "final_latency": 0.546,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 47,
+   "start": 224.486,
+   "end": 225.196,
+   "first_caption": 0.606,
+   "final_latency": 0.532,
+   "live_lag_mean": 0.006,
+   "updates": 1,
+   "final": {
+    "text": "金元汤"
+   }
+  },
+  {
+   "id": 48,
+   "start": 226.566,
+   "end": 234.7,
+   "first_caption": 0.607,
+   "final_latency": 0.521,
+   "live_lag_mean": 0.006,
+   "updates": 12,
+   "final": {
+    "text": "那我还有去仓库你在的发了时候人抗吹万一万"
+   }
+  },
+  {
+   "id": 49,
+   "start": 243.078,
+   "end": 243.5,
+   "first_caption": null,
+   "final_latency": 0.519,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 50,
+   "start": 244.262,
+   "end": 245.484,
+   "first_caption": 0.609,
+   "final_latency": 0.54,
+   "live_lag_mean": 0.184,
+   "updates": 3,
+   "final": {
+    "text": "多一次的迪斯特斯"
+   }
+  },
+  {
+   "id": 51,
+   "start": 252.966,
+   "end": 269.084,
+   "first_caption": 0.608,
+   "final_latency": 0.143,
+   "live_lag_mean": 0.011,
+   "updates": 27,
+   "final": {
+    "text": "她不是热爱电动看谁的耳闻我哪一去温暖费普罗文秋因布尔斯特意爸妈也陪我打电影虹口比克斯比斯克斯特红茶"
+   }
+  },
+  {
+   "id": 52,
+   "start": 269.67,
+   "end": 270.38,
+   "first_caption": null,
+   "final_latency": 0.545,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 53,
+   "start": 270.886,
+   "end": 271.884,
+   "first_caption": 0.905,
+   "final_latency": 0.541,
+   "live_lag_mean": 0.005,
+   "updates": 1,
+   "final": {
+    "text": "阿特"
+   }
+  },
+  {
+   "id": 54,
+   "start": 272.582,
+   "end": 279.884,
+   "first_caption": 0.605,
+   "final_latency": 0.532,
+   "live_lag_mean": 0.036,
+   "updates": 17,
+   "final": {
+    "text": "其实卡路斯来陪我爱我手比赛的第四天一宿可是得保了"
+   }
+  },
+  {
+   "id": 55,
+   "start": 280.358,
+   "end": 281.1,
+   "first_caption": null,
+   "final_latency": 0.525,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 56,
+   "start": 281.862,
+   "end": 283.276,
+   "first_caption": null,
+   "final_latency": 0.553,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 57,
+   "start": 284.358,
+   "end": 286.892,
+   "first_caption": 0.609,
+   "final_latency": 0.526,
+   "live_lag_mean": 0.079,
+   "updates": 7,
+   "final": {
+    "text": "还没有爱斯大利银虹口里死"
+   }
+  },
+  {
+   "id": 58,
+   "start": 287.558,
+   "end": 288.172,
+   "first_caption": null,
+   "final_latency": 0.549,
+   "live_lag_mean": null,
+   "updates": 0,
+   "final": {
+    "text": ""
+   }
+  },
+  {
+   "id": 59,
+   "start": 288.678,
+   "end": 294.38,
+   "first_caption": 0.908,
+   "final_latency": 0.535,
+   "live_lag_mean": 0.007,
+   "updates": 13,
+   "final": {
+    "text": "我肯定肯定年风没吃过饭也就是硬生生啊"
+   }
+  },
+  {
+   "id": 60,
+   "start": 294.982,
+   "end": 298.572,
+   "first_caption": 1.205,
+   "final_latency": 0.551,
+   "live_lag_mean": 0.006,
+   "updates": 6,
+   "final": {
+    "text": "得考贝克斯特每点穿的"
+   }
+  }
+ ],
+ "score": {
+  "cer": 0.4883,
+  "sub": 214,
+  "del": 80,
+  "ins": 39,
+  "ref_tokens": 682,
+  "hyp_tokens": 641,
+  "reference": "data/zh_ascend_reference_5min.txt"
+ }
+}

@@ -129,12 +129,24 @@ pub enum LocalModelType {
     /// speech streaming en; no language option). Greedy, or modified beam search with hotwords cut
     /// by the vocabulary's BPE merges, i.e. the way the model spells them.
     NemoStreamingBpeTransducer,
+    /// TinyASR (`.tzf`, INT4 Zipformer transducer, Apache-2.0). Loaded through the `tinyasr`
+    /// crate and run on the pipeline's offline path (one decode per closed VAD segment). Hotwords
+    /// bias the full-context pass through `Session::set_context_phrases` /
+    /// `Transcription::set_context_phrases`. Tiny download and tiny RAM footprint.
+    TinyAsrOffline,
 }
 
 impl LocalModelType {
     /// Decodes while speech goes on, so live captions need no cutting of long speech.
     pub fn is_streaming(self) -> bool {
         matches!(self, Self::NemoStreamingTransducer | Self::StreamingTransducer | Self::NemoStreamingBpeTransducer)
+    }
+
+    /// TinyASR: a small, CPU-light alternative to the default offline model. Not streaming (the
+    /// `Session`-based live integration is a follow-up); the segment pipeline re-decodes with
+    /// `Transcription` like any whole-buffer transcriber.
+    pub fn is_tinyasr(self) -> bool {
+        matches!(self, Self::TinyAsrOffline)
     }
 }
 

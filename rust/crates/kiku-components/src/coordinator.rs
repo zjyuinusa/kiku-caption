@@ -128,7 +128,8 @@ impl ModelDownloadCoordinator {
             match self.catalog.file_path(entry, file).and_then(|p| std::fs::metadata(p).ok()).filter(|m| m.is_file() && m.len() > 0) {
                 Some(meta) => {
                     on_disk += meta.len();
-                    all_pinned &= meta.len() == file.size_bytes;
+                    // Gzipped files land uncompressed; compare against the uncompressed pin.
+                    all_pinned &= meta.len() == file.on_disk_bytes();
                 }
                 None => all_present = false,
             }
@@ -144,7 +145,15 @@ impl ModelDownloadCoordinator {
         };
         let update_available = all_present
             && match self.read_manifest(entry) {
-                Some(manifest) => entry.files.iter().any(|f| !manifest.files.get(&f.name).is_some_and(|h| h.eq_ignore_ascii_case(&f.sha256))),
+                // Compare against the hash of the file on disk: the uncompressed one for gzipped
+                // files, the downloaded one otherwise.
+                Some(manifest) => entry.files.iter().any(|f| {
+                    let expected = match &f.gzip {
+                        Some(g) => g.decompressed_sha256.as_str(),
+                        None => f.sha256.as_str(),
+                    };
+                    !manifest.files.get(&f.name).is_some_and(|h| h.eq_ignore_ascii_case(expected))
+                }),
                 // Installed by a version without manifests (or by hand): judge by size.
                 None => !all_pinned,
             };
@@ -174,12 +183,23 @@ impl ModelDownloadCoordinator {
         serde_json::from_slice::<Manifest>(&text).ok().filter(|m| m.component_id == entry.component_id)
     }
 
-    /// Records the catalog hashes of an entry whose files are all in place and verified.
+    /// Records the catalog hashes of an entry whose files are all in place and verified. For
+    /// gzipped files the stored hash is the uncompressed one (what actually sits on disk).
     fn write_manifest(&self, entry: &ModelCatalogEntry) -> std::io::Result<()> {
         let Some(path) = self.manifest_path(entry) else { return Ok(()) };
         let manifest = Manifest {
             component_id: entry.component_id.clone(),
-            files: entry.files.iter().map(|f| (f.name.clone(), f.sha256.to_ascii_lowercase())).collect(),
+            files: entry
+                .files
+                .iter()
+                .map(|f| {
+                    let hash = match &f.gzip {
+                        Some(g) => g.decompressed_sha256.to_ascii_lowercase(),
+                        None => f.sha256.to_ascii_lowercase(),
+                    };
+                    (f.name.clone(), hash)
+                })
+                .collect(),
         };
         let partial = path.with_extension("json.partial");
         std::fs::write(&partial, serde_json::to_vec_pretty(&manifest).map_err(std::io::Error::other)?)?;
@@ -223,11 +243,16 @@ impl ModelDownloadCoordinator {
         let dir = self.catalog.install_dir(entry).ok_or_else(no_dir)?;
         let staging = dir.join(format!(".{}.staging", entry.component_id));
 
-        // A file already in place with its pinned hash is kept; the others are staged.
+        // A file already in place with its pinned hash is kept; the others are staged. Gzipped
+        // files are matched against the uncompressed hash and size (what sits on disk).
         let mut pending = Vec::new();
         for file in &entry.files {
             let destination = self.catalog.file_path(entry, file).ok_or_else(no_dir)?;
-            if !has_hash(&destination, file.size_bytes, &file.sha256, cancel).await? {
+            let (installed_sha, installed_size) = match &file.gzip {
+                Some(g) => (g.decompressed_sha256.as_str(), g.decompressed_size_bytes),
+                None => (file.sha256.as_str(), file.size_bytes),
+            };
+            if !has_hash(&destination, installed_size, installed_sha, cancel).await? {
                 pending.push(Staged { file: file.clone(), staged: staging.join(&file.name), destination });
             }
         }
@@ -241,17 +266,41 @@ impl ModelDownloadCoordinator {
         progress(InstallProgress::new(PHASE_DOWNLOADING, 0, Some(total)));
         let mut done = 0u64;
         for item in pending.iter().filter(|p| p.file.archive_member.is_none()) {
+            // Gzipped: download to `<name>.gz`, verify the download, then decompress to `<name>`
+            // and verify the uncompressed output.
+            let download_destination = match item.file.gzip.is_some() {
+                true => with_gz_suffix(&item.staged),
+                false => item.staged.clone(),
+            };
             let spec = DownloadSpec {
                 url: item.file.url.clone(),
                 expected_sha256: item.file.sha256.clone(),
                 expected_size_bytes: Some(item.file.size_bytes),
-                destination: item.staged.clone(),
+                destination: download_destination.clone(),
                 max_bytes: item.file.size_bytes,
                 allow_insecure_http: false,
             };
             let before = done;
             let forward = move |p: InstallProgress| progress(InstallProgress::new(PHASE_DOWNLOADING, before + p.completed_bytes, Some(total)));
             self.downloader.download(&spec, &forward, cancel).await.map_err(map_download)?;
+            if let Some(g) = &item.file.gzip {
+                tracing::info!(id = %entry.component_id, file = %item.file.name, "decompressing gzipped file");
+                let gz_in = download_destination.clone();
+                let out = item.staged.clone();
+                let expected_sha = g.decompressed_sha256.clone();
+                let expected_size = g.decompressed_size_bytes;
+                let job_cancel = cancel.clone();
+                let result = tokio::task::spawn_blocking(move || {
+                    decompress_gzip(&gz_in, &out, &expected_sha, expected_size, &job_cancel)
+                })
+                .await
+                .map_err(|_| InstallError::failed("io", "The file could not be decompressed."))?;
+                // Keep the `.gz` on failure (a retry reuses it); clean it up on success.
+                if result.is_ok() {
+                    let _ = tokio::fs::remove_file(&download_destination).await;
+                }
+                result.map_err(map_download)?;
+            }
             done += item.file.size_bytes;
         }
         self.install_archive_members(entry, &pending, &staging, done, total, progress, cancel).await?;
@@ -352,6 +401,72 @@ impl ModelDownloadCoordinator {
     }
 }
 
+/// `<path>.gz`. Used as the staging name of a gzipped download.
+fn with_gz_suffix(path: &Path) -> PathBuf {
+    let mut out = path.as_os_str().to_os_string();
+    out.push(".gz");
+    PathBuf::from(out)
+}
+
+/// Decompresses `gz_in` into `<out>.partial` (checking size and SHA-256 as it streams), then
+/// renames it to `out`. Blocking; call from `spawn_blocking`.
+fn decompress_gzip(gz_in: &Path, out: &Path, expected_sha256: &str, expected_size: u64, cancel: &tokio_util::sync::CancellationToken) -> Result<(), DownloadError> {
+    use crate::download::hex_lower;
+    use sha2::{Digest, Sha256};
+    use std::io::{Read, Write};
+
+    if let Some(parent) = out.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let partial = {
+        let mut name = out.as_os_str().to_os_string();
+        name.push(".partial");
+        PathBuf::from(name)
+    };
+    let _ = std::fs::remove_file(&partial);
+    let result = (|| {
+        let src = std::fs::File::open(gz_in)?;
+        let mut reader = flate2::read::GzDecoder::new(std::io::BufReader::new(src));
+        let mut file = std::fs::File::create_new(&partial)?;
+        let mut hasher = Sha256::new();
+        let mut buf = vec![0u8; 1 << 16];
+        let mut written = 0u64;
+        loop {
+            if cancel.is_cancelled() {
+                return Err(DownloadError::Cancelled);
+            }
+            let n = reader.read(&mut buf).map_err(|_| DownloadError::Validation {
+                code: "gzip",
+                message: "The gzipped file could not be decompressed.".into(),
+            })?;
+            if n == 0 {
+                break;
+            }
+            written += n as u64;
+            if written > expected_size {
+                return Err(DownloadError::Validation { code: "length", message: "Decompressed size exceeds the manifest size.".into() });
+            }
+            hasher.update(&buf[..n]);
+            file.write_all(&buf[..n])?;
+        }
+        file.flush()?;
+        drop(file);
+        if written != expected_size {
+            return Err(DownloadError::Validation { code: "length", message: "Decompressed size does not match the manifest size.".into() });
+        }
+        if !hex_lower(&hasher.finalize()).eq_ignore_ascii_case(expected_sha256) {
+            return Err(DownloadError::Validation { code: "sha256", message: "Decompressed file failed SHA-256 verification.".into() });
+        }
+        let _ = std::fs::remove_file(out);
+        std::fs::rename(&partial, out)?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&partial);
+    }
+    result
+}
+
 fn map_download(error: DownloadError) -> InstallError {
     match error {
         DownloadError::Cancelled => InstallError::Cancelled,
@@ -378,6 +493,7 @@ mod tests {
             sha256: hex_lower(&Sha256::digest(body)),
             size_bytes: body.len() as u64,
             archive_member: None,
+            gzip: None,
         }
     }
 
@@ -499,6 +615,83 @@ mod tests {
         again.install(&entry, &|_| {}, &CancellationToken::new()).await.unwrap();
     }
 
+    /// A single gzipped file with pinned download and uncompressed SHA-256.
+    fn gzipped(name: &str, body: &[u8]) -> (ComponentFile, Vec<u8>) {
+        use flate2::{write::GzEncoder, Compression};
+        use std::io::Write;
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
+        encoder.write_all(body).unwrap();
+        let gz = encoder.finish().unwrap();
+        let file = ComponentFile {
+            name: name.into(),
+            url: format!("https://example.com/{name}.gz"),
+            sha256: hex_lower(&Sha256::digest(&gz)),
+            size_bytes: gz.len() as u64,
+            archive_member: None,
+            gzip: Some(crate::catalog::GzipDecompression {
+                decompressed_sha256: hex_lower(&Sha256::digest(body)),
+                decompressed_size_bytes: body.len() as u64,
+            }),
+        };
+        (file, gz)
+    }
+
+    #[tokio::test]
+    async fn gzipped_files_are_decompressed_verified_and_the_gz_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (file, gz) = gzipped("asr.tzf", b"tinyasr model bytes");
+        let entry = ModelCatalogEntry {
+            component_id: "test-tiny".into(),
+            kind: ComponentKind::LocalAsrModel,
+            name_key: "Models.Test".into(),
+            install_dir: "test-tiny".into(),
+            model_type: Some(crate::catalog::LocalModelType::TinyAsrOffline),
+            language: Some("ja".into()),
+            files: vec![file],
+            archive: None,
+        };
+        assert_eq!(entry.total_bytes(), b"tinyasr model bytes".len() as u64);
+        assert_eq!(entry.download_bytes(), gz.len() as u64);
+        let c = coordinator(dir.path(), vec![ok(&gz)], Arc::new(ModelUsageRegistry::new()), ModelDownloadOptions::default());
+        c.install(&entry, &|_| {}, &CancellationToken::new()).await.unwrap();
+        let out = dir.path().join("test-tiny").join("asr.tzf");
+        assert_eq!(std::fs::read(&out).unwrap(), b"tinyasr model bytes");
+        assert!(c.status(&entry).installed);
+        // The `.gz` download is cleaned up and the staging directory is gone.
+        assert!(!out.with_extension("tzf.gz").exists());
+        assert!(!dir.path().join("test-tiny").join(".test-tiny.staging").exists());
+        // Status reports update_available=false after a clean install (manifest written with the
+        // uncompressed hash).
+        assert!(!c.status(&entry).update_available);
+
+        // Re-installing with no transport responses: the file is already on disk with the
+        // uncompressed hash, nothing is fetched.
+        let again = coordinator(dir.path(), Vec::new(), Arc::new(ModelUsageRegistry::new()), ModelDownloadOptions::default());
+        again.install(&entry, &|_| {}, &CancellationToken::new()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_gzipped_download_whose_uncompressed_sha_mismatches_installs_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut file, gz) = gzipped("asr.tzf", b"tinyasr model bytes");
+        // Pin a wrong uncompressed SHA.
+        file.gzip.as_mut().unwrap().decompressed_sha256 = "a".repeat(64);
+        let entry = ModelCatalogEntry {
+            component_id: "test-tiny".into(),
+            kind: ComponentKind::LocalAsrModel,
+            name_key: "Models.Test".into(),
+            install_dir: "test-tiny".into(),
+            model_type: Some(crate::catalog::LocalModelType::TinyAsrOffline),
+            language: Some("ja".into()),
+            files: vec![file],
+            archive: None,
+        };
+        let c = coordinator(dir.path(), vec![ok(&gz)], Arc::new(ModelUsageRegistry::new()), ModelDownloadOptions::default());
+        let err = c.install(&entry, &|_| {}, &CancellationToken::new()).await.unwrap_err();
+        assert_eq!(err.code(), "sha256");
+        assert!(!dir.path().join("test-tiny").join("asr.tzf").exists());
+    }
+
     #[tokio::test]
     async fn an_archive_that_fails_its_hash_installs_nothing() {
         let dir = tempfile::tempdir().unwrap();
@@ -611,25 +804,43 @@ mod tests {
             [
                 "parakeet-tdt_ctc-0.6b-ja",
                 "nemotron-3.5-asr-streaming-0.6b-560ms",
+                "tinyasr-ja",
                 "parakeet-tdt-0.6b-v3",
                 "nemotron-speech-streaming-en-0.6b-560ms",
+                "tinyasr-en-ru-uk",
                 "x-asr-zh-en",
                 "x-asr-zh-en-streaming-160ms",
+                "tinyasr-zh",
                 "silero-vad",
                 "speaker-campplus"
             ]
         );
-        let vad = &all[6];
+        let vad = all.iter().find(|s| s.component_id == "silero-vad").unwrap();
         assert!(vad.installed);
         assert_eq!(vad.verification_level, VerificationLevel::StructureVerified);
         assert_eq!(vad.path.as_deref(), Some(dir.path().join("silero_vad.onnx").display().to_string().as_str()));
         assert!(vad.update_available, "without a manifest, a file of another size than the pin can be replaced by the pinned one");
-        assert!(!all[0].installed && !all[7].installed);
+        assert!(!all[0].installed);
+        assert!(!all.last().unwrap().installed);
         assert_eq!(all[1].total_bytes, 682_215_356);
+        // TinyASR total_bytes is the uncompressed size on disk.
+        let tja = all.iter().find(|s| s.component_id == "tinyasr-ja").unwrap();
+        assert_eq!(tja.total_bytes, 43_302_166 + 2_204_103);
         let languages: Vec<Option<&str>> = all.iter().map(|s| s.language.as_deref()).collect();
-        assert_eq!(languages, [Some("ja"), Some("ja"), Some("en"), Some("en"), Some("zh"), Some("zh"), None, None]);
+        assert_eq!(
+            languages,
+            [
+                Some("ja"), Some("ja"), Some("ja"),
+                Some("en"), Some("en"), Some("en"),
+                Some("zh"), Some("zh"), Some("zh"),
+                None, None,
+            ]
+        );
         let streaming: Vec<bool> = all.iter().map(|s| s.streaming).collect();
-        assert_eq!(streaming, [false, true, false, true, false, true, false, false]);
-        assert!(all[..6].iter().all(|s| s.supports_hotwords) && !vad.supports_hotwords);
+        assert_eq!(streaming, [false, true, false, false, true, false, false, true, false, false, false]);
+        let local_count = all.iter().filter(|s| s.kind == crate::ComponentKind::LocalAsrModel).count();
+        assert_eq!(local_count, 9);
+        assert!(all.iter().filter(|s| s.kind == crate::ComponentKind::LocalAsrModel).all(|s| s.supports_hotwords));
+        assert!(!vad.supports_hotwords);
     }
 }

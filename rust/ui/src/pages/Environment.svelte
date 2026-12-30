@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, bytes, errorText, LOCAL_LANGUAGES, on, type DependencyCheck, type InstallProgress, type LocalModelChoices, type ModelStatus, type VoiceSetupStatus } from "../api";
+  import { api, bytes, errorText, LOCAL_LANGUAGES, localKindOf, on, type DependencyCheck, type InstallProgress, type LocalKind, type LocalModelChoices, type ModelStatus, type VoiceSetupStatus } from "../api";
   import { langName, t } from "../i18n.svelte";
   import { app } from "../store.svelte";
 
@@ -121,10 +121,13 @@
   const KNOWN: ModelStatus[] = [
     { componentId: "parakeet-tdt_ctc-0.6b-ja", kind: "LocalAsrModel", nameKey: "Models.ParakeetJa", installed: false, sizeBytes: 0, totalBytes: 655_571_161, path: null, verificationLevel: "None", language: "ja", streaming: false },
     { componentId: "nemotron-3.5-asr-streaming-0.6b-560ms", kind: "LocalAsrModel", nameKey: "Models.NemotronJa", installed: false, sizeBytes: 0, totalBytes: 682_215_356, path: null, verificationLevel: "None", language: "ja", streaming: true },
+    { componentId: "tinyasr-ja", kind: "LocalAsrModel", nameKey: "Models.TinyAsrJa", installed: false, sizeBytes: 0, totalBytes: 45_506_269, path: null, verificationLevel: "None", language: "ja", streaming: false },
     { componentId: "parakeet-tdt-0.6b-v3", kind: "LocalAsrModel", nameKey: "Models.ParakeetEn", installed: false, sizeBytes: 0, totalBytes: 671_724_799, path: null, verificationLevel: "None", language: "en", streaming: false },
     { componentId: "nemotron-speech-streaming-en-0.6b-560ms", kind: "LocalAsrModel", nameKey: "Models.NemotronEn", installed: false, sizeBytes: 0, totalBytes: 661_919_416, path: null, verificationLevel: "None", language: "en", streaming: true },
+    { componentId: "tinyasr-en-ru-uk", kind: "LocalAsrModel", nameKey: "Models.TinyAsrEn", installed: false, sizeBytes: 0, totalBytes: 40_461_808, path: null, verificationLevel: "None", language: "en", streaming: false },
     { componentId: "x-asr-zh-en", kind: "LocalAsrModel", nameKey: "Models.XasrZh", installed: false, sizeBytes: 0, totalBytes: 175_693_762, path: null, verificationLevel: "None", language: "zh", streaming: false },
     { componentId: "x-asr-zh-en-streaming-160ms", kind: "LocalAsrModel", nameKey: "Models.XasrZhStreaming", installed: false, sizeBytes: 0, totalBytes: 169_227_953, path: null, verificationLevel: "None", language: "zh", streaming: true },
+    { componentId: "tinyasr-zh", kind: "LocalAsrModel", nameKey: "Models.TinyAsrZh", installed: false, sizeBytes: 0, totalBytes: 52_056_506, path: null, verificationLevel: "None", language: "zh", streaming: false },
     { componentId: "silero-vad", kind: "VadModel", nameKey: "Models.SileroVad", installed: false, sizeBytes: 0, totalBytes: 643_854, path: null, verificationLevel: "None" },
     { componentId: "speaker-campplus", kind: "SpeakerModel", nameKey: "Models.SpeakerCampplus", installed: false, sizeBytes: 0, totalBytes: 28_281_139, path: null, verificationLevel: "None" },
   ];
@@ -136,10 +139,43 @@
     return rows.filter((m) => m.kind === "LocalAsrModel" && m.language === language);
   }
 
-  /** The chosen model of a language: the stored choice, else its offline model (the default). */
-  function chosenId(language: string): string | undefined {
-    return choices?.chosen[language] ?? localRows(language).find((m) => !m.streaming)?.componentId;
+  function modelOfKind(language: string, kind: LocalKind): ModelStatus | undefined {
+    return localRows(language).find((m) => localKindOf(m.componentId) === kind);
   }
+
+  /** The three recognizer kinds the picker exposes, in the same order as the segmented control. */
+  const PICKER_KINDS: LocalKind[] = ["standard", "streaming", "tinyasr"];
+
+  function kindChoiceKey(kind: LocalKind): string {
+    switch (kind) {
+      case "standard": return "Models.Choice.Standard";
+      case "streaming": return "Models.Choice.Streaming";
+      case "tinyasr": return "Models.Choice.TinyAsr";
+    }
+  }
+  function kindHelpKey(kind: LocalKind): string {
+    return `${kindChoiceKey(kind)}.Help`;
+  }
+  function kindLicenseKey(kind: LocalKind): string {
+    switch (kind) {
+      case "standard": return "Models.Picker.License.Standard";
+      case "streaming": return "Models.Picker.License.Streaming";
+      case "tinyasr": return "Models.Picker.License.TinyAsr";
+    }
+  }
+
+  /** The chosen model id of a language: stored choice, else the language's standard offline model. */
+  function chosenId(language: string): string | undefined {
+    return choices?.chosen[language] ?? modelOfKind(language, "standard")?.componentId;
+  }
+
+  function chosenKind(language: string): LocalKind {
+    const id = chosenId(language);
+    return id ? localKindOf(id) : "standard";
+  }
+
+  /** Expanded "详情" sections per language, hidden by default. */
+  let expanded = $state<Record<string, boolean>>({});
 
   function isChosen(m: ModelStatus): boolean {
     return m.kind === "LocalAsrModel" && !!m.language && chosenId(m.language) === m.componentId;
@@ -156,6 +192,37 @@
     if (m.kind === "VadModel") return t("Models.Role.Vad");
     if (m.kind === "SpeakerModel") return t("Models.Role.Speaker");
     return m.language ? t("Models.Role.RealtimeLang", langName(m.language)) : t("Models.Role.Realtime");
+  }
+
+  /** Short status label under the chosen model. */
+  function compactStatus(m: ModelStatus): string {
+    if (downloading === m.componentId) {
+      const pct = progress?.totalBytes ? Math.max(0, Math.min(100, Math.round((progress.completedBytes / progress.totalBytes) * 100))) : 0;
+      return t("Models.Picker.Status.Downloading", String(pct));
+    }
+    if (!m.installed) return t("Models.Picker.Status.NeedDownload", bytes(m.totalBytes));
+    if (m.updateAvailable) return t("Models.Picker.Status.Updating", bytes(m.totalBytes));
+    if (m.verificationLevel === "Verified") return `${t("Models.Picker.Status.Ready")} · ${bytes(m.sizeBytes)}`;
+    return t("Models.Picker.Status.OnDisk", bytes(m.sizeBytes));
+  }
+
+  async function pickKind(language: string, kind: LocalKind) {
+    const m = modelOfKind(language, kind);
+    if (!m) return;
+    if (!m.installed) {
+      await download(m.componentId);
+      return;
+    }
+    if (isChosen(m)) return;
+    await select(m);
+  }
+
+  function hasKind(language: string, kind: LocalKind): boolean {
+    return !!modelOfKind(language, kind);
+  }
+
+  function recommendsStreaming(): boolean {
+    return !!choices?.recommendStreaming;
   }
 
   async function refreshVoice() {
@@ -317,24 +384,88 @@
     {#if voiceNote}<p class="notice small">{voiceNote}</p>{/if}
   </section>
 
-  {#snippet modelCard(m: ModelStatus)}
+  {#snippet languageRow(language: string)}
+    {@const current = chosenKind(language)}
+    {@const chosen = modelOfKind(language, current)}
+    {@const other = chosen ? standIn(chosen) : null}
+    {@const show = !!expanded[language]}
+    <section class="lang-row card">
+      <div class="lang-head">
+        <strong class="lang-name">{langName(language)}</strong>
+        <div class="segmented" role="radiogroup" aria-label={langName(language)}>
+          {#each PICKER_KINDS as kind (kind)}
+            {@const kindModel = modelOfKind(language, kind)}
+            {@const active = current === kind && hasKind(language, kind)}
+            {@const recommended = kind === "streaming" && recommendsStreaming()}
+            <button
+              class="seg"
+              class:active
+              disabled={!kindModel || selecting || downloading !== null}
+              aria-pressed={active}
+              title={kindModel ? t(tipKey(kindModel.nameKey)) : ""}
+              onclick={() => pickKind(language, kind)}
+            >
+              <span class="seg-label">{t(kindChoiceKey(kind))}</span>
+              {#if recommended}<span class="seg-tag" title={t("Models.Recommended.Tip")}>{t("Models.Picker.RecommendedTag")}</span>{/if}
+            </button>
+          {/each}
+        </div>
+      </div>
+
+      {#if chosen}
+        <p class="small muted help">{t(kindHelpKey(current))}</p>
+        <div class="row small status-row">
+          <span class="chip {chosen.verificationLevel === 'Verified' && !chosen.updateAvailable ? 'ok' : chosen.updateAvailable || !chosen.installed ? 'warn' : ''}">
+            {compactStatus(chosen)}
+          </span>
+          {#if other}<span class="small remedy">{t("Models.Picker.StandIn", t(other.nameKey), t(kindChoiceKey(current)))}</span>{/if}
+          <span class="spacer"></span>
+          {#if downloading === chosen.componentId}
+            <button onclick={() => api.cancelDownload()}>{t("Models.Picker.Action.Cancel")}</button>
+          {:else if !chosen.installed}
+            <button class="primary" disabled={downloading !== null} onclick={() => download(chosen.componentId)}>
+              {downloadError ? t("Models.Picker.Action.Retry") : t("Models.Picker.Action.Download")}
+            </button>
+          {:else if chosen.updateAvailable}
+            <button class="primary" title={t("Models.Update.Tip")} disabled={downloading !== null} onclick={() => download(chosen.componentId)}>
+              {t("Models.Picker.Action.Update")}
+            </button>
+          {/if}
+        </div>
+        {#if downloading === chosen.componentId}
+          <div class="bar"><div style="width: {progress?.totalBytes ? Math.round((progress.completedBytes / progress.totalBytes) * 100) : 0}%"></div></div>
+        {/if}
+      {/if}
+
+      <button class="link details-toggle" onclick={() => (expanded[language] = !show)} aria-expanded={show}>
+        {show ? t("Models.Picker.DetailsHide") : t("Models.Picker.Details")}
+      </button>
+      {#if show}
+        <div class="details">
+          {#each PICKER_KINDS as kind (kind)}
+            {@const m = modelOfKind(language, kind)}
+            {#if m}
+              <div class="detail-line">
+                <strong>{t(kindChoiceKey(kind))}</strong>
+                <span class="small muted">{t(m.nameKey)} · {bytes(m.totalBytes)}</span>
+                <p class="small muted">{t(kindLicenseKey(kind))}</p>
+                {#if t(tipKey(m.nameKey)) !== tipKey(m.nameKey)}
+                  <p class="small muted">{t(tipKey(m.nameKey))}</p>
+                {/if}
+              </div>
+            {/if}
+          {/each}
+        </div>
+      {/if}
+    </section>
+  {/snippet}
+
+  {#snippet sharedCard(m: ModelStatus)}
     {@const tip = t(tipKey(m.nameKey))}
-    {@const local = m.kind === "LocalAsrModel"}
-    {@const chosen = isChosen(m)}
-    {@const other = standIn(m)}
-    <!-- The whole card selects an installed model; its button does the same for the keyboard. -->
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div
-      class="card model"
-      class:selected={chosen}
-      class:selectable={local && m.installed && !chosen}
-      title={tip === tipKey(m.nameKey) ? "" : tip}
-      onclick={() => local && select(m)}
-    >
+    <div class="card shared-card" title={tip === tipKey(m.nameKey) ? "" : tip}>
       <div class="row">
         <strong>{t(m.nameKey)}</strong>
         <span class="spacer"></span>
-        {#if local && m.streaming && choices?.recommendStreaming}<span class="chip rec" title={t("Models.Recommended.Tip")}>{t("Models.Recommended")}</span>{/if}
         {#if m.updateAvailable}<span class="chip warn">{t("Models.UpdateAvailable")}</span>{/if}
         <span class="chip {m.verificationLevel === 'Verified' ? 'ok' : ''}">
           {m.verificationLevel === "Verified"
@@ -344,61 +475,46 @@
               : t("Models.Missing")}
         </span>
       </div>
-      {#if local}
-        <p class="small">
-          <span class="kind">{m.streaming ? t("Models.Kind.Streaming") : t("Models.Kind.Offline")}</span>
-          {m.streaming ? t("Models.Desc.Streaming") : t("Models.Desc.Offline")}
-        </p>
-      {/if}
       <p class="small muted">
-        {role(m)}
-        {m.installed ? ` · ${bytes(m.sizeBytes)}` : m.totalBytes ? ` · ${bytes(m.totalBytes)}` : ""}
+        {role(m)}{m.installed ? ` · ${bytes(m.sizeBytes)}` : m.totalBytes ? ` · ${bytes(m.totalBytes)}` : ""}
       </p>
-      {#if other}<p class="small remedy">{t("Models.StandIn", t(other.nameKey))}</p>{/if}
       {#if downloading === m.componentId}
         <div class="bar"><div style="width: {progress?.totalBytes ? Math.round((progress.completedBytes / progress.totalBytes) * 100) : 0}%"></div></div>
         <div class="row small">
           <span>{progress ? t(progress.phaseKey) : t("Install.Preparing")}</span>
           {#if progress?.totalBytes}<span class="muted">{bytes(progress.completedBytes)} / {bytes(progress.totalBytes)}</span>{/if}
           <span class="spacer"></span>
-          <button onclick={(e) => { e.stopPropagation(); api.cancelDownload(); }}>{t("Models.Cancel")}</button>
+          <button onclick={() => api.cancelDownload()}>{t("Models.Cancel")}</button>
         </div>
-      {:else}
+      {:else if m.verificationLevel !== "Verified"}
         <div class="row">
-          {#if local && chosen}
-            <span class="chip ok">{t("Models.Selected")}</span>
-          {:else if local && m.installed}
-            <button disabled={selecting || downloading !== null} onclick={(e) => { e.stopPropagation(); select(m); }}>{t("Models.Select")}</button>
-          {/if}
           <span class="spacer"></span>
-          {#if m.verificationLevel !== "Verified"}
-            <button class="primary" disabled={downloading !== null} onclick={(e) => { e.stopPropagation(); download(m.componentId); }}>
-              {downloadError ? t("Models.Retry") : t("Models.Download")}
-            </button>
-          {:else if m.updateAvailable}
-            <button class="primary" title={t("Models.Update.Tip")} disabled={downloading !== null} onclick={(e) => { e.stopPropagation(); download(m.componentId); }}>
-              {t("Models.Update")}
-            </button>
-          {/if}
+          <button class="primary" disabled={downloading !== null} onclick={() => download(m.componentId)}>
+            {downloadError ? t("Models.Retry") : t("Models.Download")}
+          </button>
+        </div>
+      {:else if m.updateAvailable}
+        <div class="row">
+          <span class="spacer"></span>
+          <button class="primary" title={t("Models.Update.Tip")} disabled={downloading !== null} onclick={() => download(m.componentId)}>
+            {t("Models.Update")}
+          </button>
         </div>
       {/if}
     </div>
   {/snippet}
 
   <h2>{t("Models.Title")}</h2>
-  <p class="small muted">{t("Models.ChooseHint")}</p>
-  {#each LOCAL_LANGUAGES as language (language)}
-    <h3>{t("Models.Group.Local", langName(language))}</h3>
-    <section class="models">
-      {#each localRows(language) as m (m.componentId)}
-        {@render modelCard(m)}
-      {/each}
-    </section>
-  {/each}
+  <p class="small muted">{t("Models.Picker.Hint")}</p>
+  <div class="lang-list">
+    {#each LOCAL_LANGUAGES as language (language)}
+      {@render languageRow(language)}
+    {/each}
+  </div>
   <h3>{t("Models.Group.Shared")}</h3>
   <section class="models">
     {#each sharedRows as m (m.componentId)}
-      {@render modelCard(m)}
+      {@render sharedCard(m)}
     {/each}
   </section>
   {#if downloadError}<p class="notice bad small">{downloadError}</p>{/if}
@@ -446,21 +562,102 @@
     grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
     gap: 12px;
   }
-  .model {
+  .shared-card {
     padding: 14px 16px;
     display: grid;
     gap: 8px;
   }
-  .model.selectable {
+  .lang-list {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .lang-row {
+    padding: 10px 14px 12px;
+    display: grid;
+    gap: 6px;
+  }
+  .lang-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .lang-name {
+    min-width: 56px;
+    font-size: 15px;
+  }
+  .segmented {
+    display: inline-flex;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--surface-2);
+  }
+  .seg {
+    border: 0;
+    background: transparent;
+    padding: 6px 12px;
+    color: inherit;
     cursor: pointer;
+    font: inherit;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-right: 1px solid var(--line);
   }
-  .model.selected {
-    border-color: var(--ok);
-    box-shadow: 0 0 0 1px var(--ok);
+  .seg:last-child {
+    border-right: 0;
   }
-  .kind {
-    font-weight: 600;
-    margin-right: 6px;
+  .seg:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .seg.active {
+    background: var(--accent);
+    color: var(--on-accent, white);
+  }
+  .seg-tag {
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--ok);
+    color: var(--ok);
+    background: color-mix(in srgb, var(--ok) 10%, transparent);
+  }
+  .seg.active .seg-tag {
+    border-color: color-mix(in srgb, white 70%, transparent);
+    color: color-mix(in srgb, white 90%, transparent);
+    background: transparent;
+  }
+  .help {
+    margin: 2px 0 0;
+  }
+  .status-row {
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .details-toggle {
+    align-self: flex-start;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
+    cursor: pointer;
+    font: inherit;
+    text-decoration: underline;
+  }
+  .details {
+    border-top: 1px dashed var(--line);
+    padding-top: 8px;
+    margin-top: 4px;
+    display: grid;
+    gap: 10px;
+  }
+  .detail-line {
+    display: grid;
+    gap: 2px;
   }
   .chip.rec {
     color: var(--ok);

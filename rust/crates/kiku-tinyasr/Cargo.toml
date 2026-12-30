@@ -1,0 +1,17 @@
+[package]
+name = "kiku-tinyasr"
+description = "TinyASR (INT4 Zipformer) adapter: loads `.tzf` + `silero_vad.onnx` and implements kiku-speech's OfflineTranscriber through TinyASR's full-context Transcription."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+kiku-core = { path = "../kiku-core" }
+kiku-speech = { path = "../kiku-speech" }
+thiserror.workspace = true
+tracing.workspace = true
+# TinyASR (Telegram, Apache-2.0). Dec 2026 release. Pinned by git rev; the crate has no
+# transitive dependencies and the on-disk model files are pinned separately in the component
+# catalog (kiku-components).
+tinyasr = { git = "https://github.com/dkaraush/tinyasr", rev = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84" }

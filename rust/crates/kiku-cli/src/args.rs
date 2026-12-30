@@ -41,9 +41,10 @@ pub struct Cli {
     hotwords: Option<PathBuf>,
 
     /// 本地模式用哪个识别模型：offline（默认，与桌面版默认一致：日语 Parakeet CTC、英语 Parakeet v3、
-    /// 中文 X-ASR 离线）、streaming（日语 / 英语 Nemotron 560 ms、中文 X-ASR 流式 160 ms），或该语言的模型目录 id。
+    /// 中文 X-ASR 离线）、streaming（日语 / 英语 Nemotron 560 ms、中文 X-ASR 流式 160 ms）、
+    /// tinyasr（TinyASR INT4 Zipformer，约 40 MB，低端机轻量方案），或该语言的模型目录 id。
     /// realtime 配合 --use-app-settings 时默认取桌面版为该语言选的模型。
-    #[arg(long, global = true, value_name = "offline|streaming|ID")]
+    #[arg(long, global = true, value_name = "offline|streaming|tinyasr|ID")]
     local_model: Option<String>,
 
     /// 热词默认分数（每个 token 的加分，自然对数）。默认：日语 CTC 3.0，流式英语 1.0，其他 1.5。

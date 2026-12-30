@@ -18,10 +18,11 @@
    - 查看各项检查结果；有问题的项目会显示原因和处理建议，可「复制诊断信息」（不含文件路径）发给管理员。
    - 下载本地字幕要用的语言的模型（只需要你选的那一种）：
      - 每种语言有两个模型，在卡片上点「使用此模型」（或点卡片）选用，选中的卡片是绿色边框，下次会议生效：
-       - **离线**（默认）：省 CPU、更准，字幕约每 1 秒刷新。日语 **Parakeet CTC 0.6B**（约 625 MB，`models\sherpa\parakeet-tdt_ctc-0.6b-ja-int8\`）、英语 **Parakeet TDT 0.6B v3**（约 641 MB，`parakeet-tdt-0.6b-v3-int8\`）、中文 **X-ASR 中英**（约 168 MB，`x-asr-zh-en-punct-int8\`，带标点，也能识别句中夹杂的英语）。
-       - **流式**：边说边出字、延迟低，但说话期间一直占 CPU，需要较强的 CPU。日语 **Nemotron 3.5 ASR 流式 0.6B**（约 651 MB，`nemotron-3.5-asr-streaming-0.6b-560ms-int8\`）、英语 **Nemotron Speech 流式 0.6B**（约 631 MB，`nemotron-speech-streaming-en-0.6b-560ms-int8\`，数字按单词写出，twenty eight 而不是 28）、中文 **X-ASR 中英流式 160 ms**（下载约 128 MB 的官方发布包，解包后约 161 MB，`x-asr-160ms-streaming-zh-en-punct-int8\`）。
-       - CPU 有 8 个以上物理核心，或带 AVX-512 VNNI / AVX-VNNI 指令时，流式模型上会标「推荐」。这只是建议，程序不会自动切换。
-       - 选中的模型没装、另一个装了时，实时字幕暂用另一个（卡片上有提示）。音频页的文件转写总是优先用离线模型。
+       - **标准（离线）**（默认）：省 CPU、更准，字幕约每 1 秒刷新。日语 **Parakeet CTC 0.6B**（约 625 MB，`models\sherpa\parakeet-tdt_ctc-0.6b-ja-int8\`）、英语 **Parakeet TDT 0.6B v3**（约 641 MB，`parakeet-tdt-0.6b-v3-int8\`）、中文 **X-ASR 中英**（约 168 MB，`x-asr-zh-en-punct-int8\`，带标点，也能识别句中夹杂的英语）。
+       - **低延迟（流式）**：边说边出字、延迟低，但说话期间一直占 CPU，需要较强的 CPU。日语 **Nemotron 3.5 ASR 流式 0.6B**（约 651 MB，`nemotron-3.5-asr-streaming-0.6b-560ms-int8\`）、英语 **Nemotron Speech 流式 0.6B**（约 631 MB，`nemotron-speech-streaming-en-0.6b-560ms-int8\`，数字按单词写出，twenty eight 而不是 28）、中文 **X-ASR 中英流式 160 ms**（下载约 128 MB 的官方发布包，解包后约 161 MB，`x-asr-160ms-streaming-zh-en-punct-int8\`）。
+       - **轻量（TinyASR）**：约 35–45 MB 的 INT4 Zipformer transducer（`dkaraush/tinyasr`，Apache-2.0），固定 2 线程，低端机也能跑；准确率不如前两个，适合 CPU 有限、内存吃紧或只想常驻的场景。日语 `tinyasr-ja\ja.tzf`、英语 `tinyasr-en-ru-uk\en-ru-uk.tzf`（en-ru-uk 版 WER 9.1%，优于 en-es-it-pt 的 11.4%）、中文 `tinyasr-zh\zh.tzf`。文件按 `.tzf.gz` 下载、校验 SHA-256 后在本地解压。热词用 TinyASR 的 `set_context_phrases`。
+       - CPU 有 8 个以上物理核心，或带 AVX-512 VNNI / AVX-VNNI 指令时，低延迟模型上会标「推荐」。这只是建议，程序不会自动切换。CPU 弱或内存紧时可选轻量。
+       - 选中的模型没装、另一个装了时，实时字幕暂用另一个（行上有提示）。音频页的文件转写总是优先用标准（离线）模型。
        - 旧版本下载的模型目录不变，可以直接用。新版本换了某个模型的文件时，已安装的卡片上显示「有更新」，点「更新」：新文件下载并校验通过后才替换旧文件，在此之前旧文件照常可用。
    - 下载 **Silero 语音活动检测**（约 0.6 MB，`models\sherpa\silero_vad.onnx`）。本地模式和云端 API 模式都用它检测、切分语音。
    - 若要在字幕上显示说话人，再下载 **说话人声纹（CAM++）**（约 27 MB）。声纹默认只在本场会议的内存里计算，不上传。设置里可以另行打开「记住说话人声音」（默认关）：你在多人会议里起过名的人，声纹会加密留在本机，供以后的多人会议认出。

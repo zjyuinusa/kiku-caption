@@ -22,6 +22,8 @@ sha2 = "0.10"
 url = "2"
 tar = { version = "0.4", default-features = false }
 bzip2 = "0.6"
+# gzip decompression of TinyASR model downloads (`.tzf.gz`, `silero_vad.onnx.gz`).
+flate2 = "1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Win32_System_SystemInformation"] }

@@ -6,9 +6,10 @@ KikuCaption is a local meeting recorder and real-time caption tool for Windows 1
 
 It records the screen, system audio and the microphone at the same time. Live captions come from one of two engines:
 
-- **Local models (default).** sherpa-onnx runs on this PC. Each language has two models:
-  - an offline model: lighter on the CPU, more accurate, refreshes about once a second;
-  - a streaming model: text appears as people speak, but it needs a stronger CPU.
+- **Local models (default).** sherpa-onnx runs on this PC. Each language has three models:
+  - a standard offline model: lighter on the CPU, more accurate, refreshes about once a second;
+  - a low-latency streaming model: text appears as people speak, but it needs a stronger CPU;
+  - a lightweight TinyASR INT4 Zipformer (~35–45 MB): small enough for low-end PCs, two threads, Apache-2.0.
 - **Multimodal LLM API.** Speech segments are sent to an API your company provides.
 
 Translation can use an OpenAI-compatible API or the on-device M2M100 model (about 0.7 s per meeting-length sentence; Japanese–Chinese is weaker than the cloud API). Meeting minutes still go through an OpenAI-compatible API.
@@ -23,13 +24,13 @@ Translation can use an OpenAI-compatible API or the on-device M2M100 model (abou
   - Captures system audio and the microphone together, so your own voice can go into the recording and the captions.
 - **Recognition:**
   - In local mode, recognition runs on this PC and audio never leaves it.
-  - Each language has an offline and a streaming model; choose one per language on the Environment page.
+  - Each language has three models; choose one per language on the Environment page.
 
-    | Language | Offline (default) | Streaming |
-    |---|---|---|
-    | Japanese | Parakeet CTC | Nemotron |
-    | English | Parakeet v3 | Nemotron |
-    | Chinese | X-ASR | X-ASR streaming |
+    | Language | Standard (default) | Low-latency (streaming) | Lightweight (TinyASR) |
+    |---|---|---|---|
+    | Japanese | Parakeet CTC | Nemotron | `tinyasr-ja` (`ja.tzf`) |
+    | English | Parakeet v3 | Nemotron | `tinyasr-en-ru-uk` (`en-ru-uk.tzf`) |
+    | Chinese | X-ASR | X-ASR streaming | `tinyasr-zh` (`zh.tzf`) |
   - In API mode, speech is split into segments on this PC and each segment is sent to the configured multimodal model.
 - **Viewing captions:**
   - Progressive captions.
@@ -61,9 +62,9 @@ Translation can use an OpenAI-compatible API or the on-device M2M100 model (abou
 - Uses the Microsoft Edge WebView2 Runtime that ships with Windows 11; nothing else to install.
 - No Python needed. The sherpa-onnx runtime is in `tools\sherpa-onnx` (`sherpa-onnx-c-api.dll` and `onnxruntime.dll`, about 22 MB).
 - No GPU needed; recognition runs on the CPU.
-- **Local model:** the offline or streaming model for the chosen language, about 170–680 MB. The default Japanese model, Parakeet CTC, is about 625 MB.
+- **Local model:** the standard (offline), low-latency (streaming) or lightweight (TinyASR) model for the chosen language. TinyASR is about 35–45 MB; the other two are about 170–680 MB. The default Japanese model, Parakeet CTC, is about 625 MB.
   - Download and select models on the Environment page.
-  - With 8 or more physical cores (or VNNI instructions), the Environment page recommends the streaming model. It never switches models on its own.
+  - With 8 or more physical cores (or VNNI instructions), the Environment page recommends the low-latency (streaming) model. On weaker CPUs, pick the lightweight TinyASR model. The app never switches models on its own.
 - **API mode** also needs Silero VAD (about 0.6 MB).
 - **Speaker labels** need 3D-Speaker CAM++ (about 27 MB).
 - Silero VAD and CAM++ are also downloaded on the Environment page.
@@ -104,11 +105,14 @@ Each local model needs these files:
 |---|---|
 | Offline Parakeet | `model.int8.onnx`, `tokens.txt` |
 | Streaming Nemotron | `encoder.int8.onnx`, `decoder.int8.onnx`, `joiner.int8.onnx`, `tokens.txt` |
+| TinyASR | one `.tzf` file (`ja.tzf`, `en-ru-uk.tzf`, `zh.tzf`); downloaded as `.tzf.gz`, SHA-256 verified, decompressed locally |
 
 | Language | Offline folder | Streaming folder |
 |---|---|---|
 | English | `parakeet-tdt-0.6b-v3-int8\` | `nemotron-speech-streaming-en-0.6b-560ms-int8\` |
 | Chinese | `x-asr-zh-en-punct-int8\` | `x-asr-160ms-streaming-zh-en-punct-int8\` |
+
+TinyASR folders are `tinyasr-ja\`, `tinyasr-en-ru-uk\`, `tinyasr-zh\`, each with a single `.tzf` file.
 
 - **Model updates:** When a new version changes a model's files, the Environment page shows "Update available" on that installed model. "Update" downloads the new files and replaces the old ones only after every file passes its check.
 - **Other models:** API mode needs `silero_vad.onnx`. Speaker labels need the CAM++ model; without it captions still work, just without S1, S2.

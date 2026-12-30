@@ -1,9 +1,12 @@
 //! The local recognizer for one language, found in the model directory's catalog layout: by
 //! default the language's offline model (Japanese Parakeet TDT-CTC, English Parakeet TDT v3,
 //! Chinese X-ASR), with `--local-model streaming` its streaming one (Nemotron for Japanese and
-//! English, X-ASR streaming for Chinese). With `--hotwords` the NeMo CTC model decodes with
-//! `kiku-ctc` prefix beam search and the transducers with sherpa-onnx modified beam search. The
-//! loading itself is `kiku_ctc::build_local_recognizer`, shared with the app.
+//! English, X-ASR streaming for Chinese), and with `--local-model tinyasr` its TinyASR INT4
+//! Zipformer (`tinyasr-ja`, `tinyasr-en-ru-uk`, `tinyasr-zh`, ~40 MB uncompressed). A catalog
+//! id (e.g. `tinyasr-ja`) still picks that exact model. With `--hotwords` the NeMo CTC model
+//! decodes with `kiku-ctc` prefix beam search, the transducers with sherpa-onnx modified beam
+//! search, and TinyASR with its own `set_context_phrases`. The loading itself is
+//! `kiku_ctc::build_local_recognizer`, shared with the app.
 //! Lines of the hotword file are `hotword`, optionally with a ` :score` suffix; the old two-part
 //! form (`hotword<TAB>replacement`, `hotword = replacement`) imports the replacement value as the
 //! term. Results are never rewritten: a term only biases decoding.
@@ -42,11 +45,12 @@ impl LocalModels {
         match choice.to_ascii_lowercase().as_str() {
             "" | "offline" => return Ok(ModelCatalog::local_model_for(language)),
             "streaming" => return Ok(ModelCatalog::streaming_model_for(language)),
+            "tinyasr" => return Ok(ModelCatalog::tinyasr_model_for(language)),
             _ => {}
         }
         let entry = ModelCatalog::find(choice)
             .filter(|e| e.kind == ComponentKind::LocalAsrModel)
-            .ok_or_else(|| CliError::new(format!("未知的本地识别模型：{choice}（可用 offline、streaming 或 {}）", ids(language))))?;
+            .ok_or_else(|| CliError::new(format!("未知的本地识别模型：{choice}（可用 offline、streaming、tinyasr 或 {}）", ids(language))))?;
         if entry.language.as_deref() != Some(language) {
             return Err(CliError::new(format!("{choice} 不是 {language} 的模型（可用 {}）。", ids(language))));
         }
@@ -130,6 +134,10 @@ mod tests {
         assert_eq!(id(Some("Streaming"), "ja").unwrap(), kiku_components::NEMOTRON_JA);
         assert_eq!(id(Some("streaming"), "en").unwrap(), kiku_components::NEMOTRON_EN);
         assert_eq!(id(Some("streaming"), "zh").unwrap(), kiku_components::XASR_ZH_STREAMING);
+        assert_eq!(id(Some("tinyasr"), "ja").unwrap(), kiku_components::TINYASR_JA);
+        assert_eq!(id(Some("TINYASR"), "en").unwrap(), kiku_components::TINYASR_EN);
+        assert_eq!(id(Some("tinyasr"), "zh").unwrap(), kiku_components::TINYASR_ZH);
+        assert_eq!(id(Some("tinyasr-ja"), "ja").unwrap(), kiku_components::TINYASR_JA);
         assert_eq!(id(Some("x-asr-zh-en-streaming-160ms"), "zh").unwrap(), kiku_components::XASR_ZH_STREAMING);
         assert!(id(Some("x-asr-zh-en"), "ja").is_err(), "another language's model");
         assert!(id(Some("silero-vad"), "ja").is_err());

@@ -177,6 +177,16 @@ export interface ModelStatus {
   updateAvailable?: boolean;
 }
 
+/** The three recognizer kinds the environment picker offers per language. */
+export type LocalKind = "standard" | "streaming" | "tinyasr";
+
+/** Classifies a local model by its component id so the picker can show one row per language. */
+export function localKindOf(componentId: string): LocalKind {
+  if (componentId.startsWith("tinyasr-")) return "tinyasr";
+  if (componentId.includes("streaming") || componentId.startsWith("nemotron-")) return "streaming";
+  return "standard";
+}
+
 /** `local_model_choices`: the local model per language (`ja` → catalog id). */
 export interface LocalModelChoices {
   /** What the user chose (the offline model when never chosen). */

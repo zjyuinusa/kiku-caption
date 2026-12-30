@@ -1,8 +1,9 @@
 # 开发说明（Rust + Tauri 2 + Svelte）
 
 KikuCaption 由 Rust（Tauri 2）后端与 Svelte 5 前端组成，源码位于 `rust/`。数据格式与旧版本保持一致，
-已有用户数据可直接沿用。识别在进程内完成：sherpa-onnx 提供本地识别（每种语言一个离线模型和一个流式模型，用户在「环境」页
-按语言选；默认离线：日语 Parakeet CTC、英语 Parakeet v3、中文 X-ASR；流式：日语 / 英语 Nemotron、中文 X-ASR 流式）、
+已有用户数据可直接沿用。识别在进程内完成：sherpa-onnx 提供本地识别（每种语言三个可选模型——标准 / 低延迟 / 轻量，用户在「环境」页
+按语言选；默认标准：日语 Parakeet CTC、英语 Parakeet v3、中文 X-ASR；低延迟流式：日语 / 英语 Nemotron、中文 X-ASR 流式；轻量
+TinyASR INT4 Zipformer 由 `kiku-tinyasr` 封装，约 40 MB，低端机也能跑）、
 Silero VAD 与说话人嵌入；不再有独立的识别子进程。
 
 | 项目 | 实测 |
@@ -64,11 +65,12 @@ rust/
 │  ├─ kiku-recording       # FFmpeg 录屏，音频经私有命名管道送入
 │  ├─ kiku-speech          # 字幕模式（本地 VAD+流式/分段识别、云端 API）、说话人聚类、文件转写
 │  ├─ kiku-sherpa          # sherpa-onnx C API（运行时加载）：NeMo CTC、离线与流式 transducer（可带热词）、Silero VAD、说话人嵌入；本地识别器的构建（build_local_recognizer）
+│  ├─ kiku-tinyasr         # TinyASR INT4 Zipformer（`dkaraush/tinyasr`）本地识别：加载 `.tzf` 单文件、`OfflineTranscriber` 实现、热词走 `set_context_phrases`
 │  ├─ kiku-ctc             # 日语 CTC 的热词识别：ort + fbank + CTC 前缀束搜索 + 热词图（Aho-Corasick）；应用和 CLI 都经它的 build_local_recognizer 加载本地模型
 │  ├─ kiku-ai              # 云端 API：翻译队列、会议要点、分段转写（4 种协议）、语音合成、按服务商拼 URL
 │  ├─ kiku-mt              # 本地 M2M100 翻译（ort + tokenizer.json）
 │  ├─ kiku-voice           # 按键同传会话：预录、百炼实时同传 WebSocket / 识别→翻译→合成、播放队列、原声直通
-│  ├─ kiku-components      # 环境检查、sherpa 模型目录（离线 / 流式各一）、下载与更新、CPU 推荐
+│  ├─ kiku-components      # 环境检查、模型目录（每种语言 3 个：标准 / 低延迟 / 轻量）、下载与更新（支持 `.tzf.gz` 的本地解压与双 SHA 校验）、CPU 推荐
 │  ├─ kiku-cli             # 命令行 kiku-cli（转写 / 测试 ASR API / 翻译 / 语音合成）
 │  └─ kiku-app             # Tauri 2 桌面程序 KikuCaption.exe
 └─ ui/                     # Svelte 5 前端（Vite 构建到 ui/dist，编译时嵌入 exe）
@@ -144,12 +146,16 @@ final 字幕 ─► SQLite + 导出（防抖）─► 事件 caption ─► 前�
 
 本地模式按「本地识别语言」（`LocalRecognitionLanguage`：`ja` 默认 / `en` / `zh`）选语言，每种语言在组件目录里有两个模型：离线的（默认）和流式的，只加载所选语言选中的那一个（两个同时加载内存基本相加，见 `asr-bench/multilang/REPORT.md`）。旧设置文件没有这个字段，读入时为 `ja`；`LocalAsrModel` 仍然写入（旧版本靠它选日语模型），新版本不再用它选模型。
 
-**本地模型的选择（离线 / 流式）**（2026-12-27）：
+**本地模型的选择（标准 / 低延迟 / 轻量）**（2026-12-30）：
 
-- **两种模型**：离线模型（日语 Parakeet TDT-CTC 0.6B、英语 Parakeet TDT 0.6B v3、中文 X-ASR zh-en）走「本地分段」管线，段未结束时约每 1 秒整段重识别一次，段与段之间 CPU 空闲，适合 4 核笔记本（i5-8250U 这类，没有 VNNI，int8 ONNX 慢）；流式模型（日语 Nemotron 3.5 560 ms、英语 Nemotron EN 560 ms、中文 X-ASR 流式 160 ms）走「本地流式」管线，partial / final 更早，但说话期间一直占 CPU。`LocalModelType::is_streaming()` 区分两类，管线按加载到的识别器选择（`OfflineTranscriber::is_streaming`）。
-- **用户选择**：`settings.json` 的 `LocalModels`（`{"ja": "<catalog id>", …}`），在「环境」页点已安装的模型卡片（或「使用此模型」按钮）设置，选中的卡片是绿色边框，下次会议生效；`select_local_model` 命令只接受该语言的模型。没有这一项（包括所有旧设置文件）的语言用离线模型。一般的设置保存（`save_settings`）不改它，与 API 设置相同。`normalize` 把键折成 `ja`/`en`/`zh`，丢掉别的键和空值；不属于该语言的 id 在解析时忽略（`ModelCatalog::chosen_local_model`）。
-- **没装时的回退**：实时字幕跑选中的模型；它没装而同语言的另一个装了时暂用另一个（`ModelCatalog::resolve_local_model`，「环境」页在选中的卡片上提示「未安装，实时字幕暂用…」），都没装时报选中的那个未安装（预检阻断）。存着的选择不会被改。**文件转写总是优先用离线模型**（更准、更省），离线模型没装时才用流式的（`state::file_model`）。`kiku-cli` 同理（见 §CLI）。
-- **推荐，不自动切换**：「环境」页在流式模型上标「推荐」，条件是 8 个以上物理核心，或有 AVX-512 VNNI / AVX-VNNI（`is_x86_feature_detected!`）且至少 4 个物理核心（`kiku_components::CpuFacts`，物理核心数来自 `GetLogicalProcessorInformation`）。只是提示，程序从不替用户换模型。
+- **三类模型**：
+  - **标准（离线）**：日语 Parakeet TDT-CTC 0.6B、英语 Parakeet TDT 0.6B v3、中文 X-ASR zh-en。走「本地分段」管线，段未结束时约每 1 秒整段重识别一次，段与段之间 CPU 空闲，适合 4 核笔记本（i5-8250U 这类，没有 VNNI，int8 ONNX 慢）。
+  - **低延迟（流式）**：日语 Nemotron 3.5 560 ms、英语 Nemotron EN 560 ms、中文 X-ASR 流式 160 ms。走「本地流式」管线，partial / final 更早，但说话期间一直占 CPU。
+  - **轻量（TinyASR）**（2026-12-30）：INT4 Zipformer transducer（`dkaraush/tinyasr`，Apache-2.0；日语 `ja.tzf`、英语 `en-ru-uk.tzf`、中文 `zh.tzf`，各约 35–45 MB），不走 sherpa-onnx，由独立 crate `kiku-tinyasr` 封装 `tinyasr::Transcription`。走「本地分段」管线（`OfflineTranscriber`），固定 2 线程，热词用 `set_context_phrases`。模型以 `.tzf.gz` 下载，`ModelCoordinator` 校验 gz 的 SHA-256 后在本地解压再按解压后的 SHA-256 校验。文件转写也可用，但准确率不如标准模型。
+  - 管线按加载到的识别器选择：`LocalModelType::is_streaming()` 区分流式 / 分段，`is_tinyasr()` 区分 TinyASR；`kiku_ctc::build_local_recognizer` 对 `TinyAsrOffline` 走 `kiku-tinyasr`，否则走 sherpa-onnx（NeMo CTC 带热词走 kiku-ctc 前缀束搜索）。
+- **用户选择**：`settings.json` 的 `LocalModels`（`{"ja": "<catalog id>", …}`），在「环境」页按语言用紧凑行里的三选一分段按钮（标准 / 低延迟 / 轻量）设置，下次会议生效；`select_local_model` 命令只接受该语言的模型。没有这一项（包括所有旧设置文件）的语言用标准模型。一般的设置保存（`save_settings`）不改它，与 API 设置相同。`normalize` 把键折成 `ja`/`en`/`zh`，丢掉别的键和空值；不属于该语言的 id 在解析时忽略（`ModelCatalog::chosen_local_model`）。
+- **没装时的回退**：实时字幕跑选中的模型；它没装而同语言的另一个装了时暂用另一个（`ModelCatalog::resolve_local_model`，「环境」页在行里提示「未安装，实时字幕暂用…」），都没装时报选中的那个未安装（预检阻断）。存着的选择不会被改。**文件转写总是优先用标准（离线）模型**，没装时才用低延迟或轻量（`state::file_model`）。`kiku-cli` 同理（见 §CLI）。
+- **推荐，不自动切换**：「环境」页在低延迟模型上标「推荐」，条件是 8 个以上物理核心，或有 AVX-512 VNNI / AVX-VNNI（`is_x86_feature_detected!`）且至少 4 个物理核心（`kiku_components::CpuFacts`，物理核心数来自 `GetLogicalProcessorInformation`）。CPU 弱时建议手动选轻量。只是提示，程序从不替用户换模型。
 - **更新**：安装完成后在安装目录写 `.<id>.manifest.json`（每个文件的 SHA-256）。新版本的组件目录换了某个模型的固定文件时，`model_status` 对已安装的它报 `updateAvailable`，「环境」页显示「有更新」和「更新」按钮；没有 manifest 的旧安装按文件大小判断（大小都对就算最新）。安装和更新都先把要换的文件下载、校验到 `.<id>.staging`，全部通过后才逐个改名覆盖旧文件，再写 manifest；中途失败或取消时旧文件原样可用，重试只补缺的。已经是固定哈希的文件不重新下载。模型正在使用时拒绝安装（`in-use`）。安装目录与旧版本相同，已经下载的模型继续有效。
 
 | 语言 | 模型（catalog id） | sherpa-onnx 类型 | 词典为空 | 词典有热词 |

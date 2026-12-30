@@ -1,6 +1,7 @@
-//! The local recognizer for one catalog model, shared by the app and the CLI: sherpa-onnx
-//! (`kiku_sherpa::build_local_recognizer`) for every model, except a NeMo CTC model with hotwords,
-//! which this crate's prefix beam search decodes.
+//! The local recognizer for one catalog model, shared by the app and the CLI:
+//! * sherpa-onnx (`kiku_sherpa::build_local_recognizer`) for every sherpa-managed model, except
+//!   a NeMo CTC model with hotwords, which this crate's prefix beam search decodes.
+//! * `kiku-tinyasr` for the TinyASR entries (INT4 Zipformer, `.tzf` + Silero VAD v5/v6).
 
 use crate::{HotwordCtcConfig, HotwordCtcRecognizer};
 use kiku_core::LocalModelType;
@@ -10,6 +11,9 @@ use std::sync::Arc;
 
 /// Loads the recognizer. Blocking (seconds).
 pub fn build_local_recognizer(rt: &Arc<SherpaRuntime>, spec: &LocalModelSpec) -> Result<LocalRecognizer, SpeechError> {
+    if spec.model_type == LocalModelType::TinyAsrOffline {
+        return build_tinyasr_recognizer(spec);
+    }
     let (LocalModelType::NemoCtc, Some(terms)) = (spec.model_type, spec.hotwords) else {
         return kiku_sherpa::build_local_recognizer(rt, spec);
     };
@@ -31,4 +35,41 @@ pub fn build_local_recognizer(rt: &Arc<SherpaRuntime>, spec: &LocalModelSpec) ->
         sequences,
         hotword_score: cfg.hotword_score,
     })
+}
+
+/// Loads a TinyASR entry (`.tzf` + Silero VAD v5/v6, both already on disk) through the
+/// `kiku-tinyasr` crate, with hotwords applied via TinyASR's context biasing.
+fn build_tinyasr_recognizer(spec: &LocalModelSpec) -> Result<LocalRecognizer, SpeechError> {
+    let hotwords = spec.hotwords.map(|h| h.to_vec());
+    let paths = kiku_tinyasr::TinyasrPaths {
+        tzf: tinyasr_tzf_path(spec)?,
+        vad: (spec.file)("silero_vad.onnx")?,
+    };
+    let tinyasr_spec = kiku_tinyasr::TinyasrSpec {
+        model_type: spec.model_type,
+        paths,
+        num_threads: spec.num_threads,
+        language: spec.language.into(),
+        hotword_score: spec.hotword_score,
+        hotwords: hotwords.clone(),
+    };
+    let recognizer = kiku_tinyasr::TinyasrRecognizer::load(&tinyasr_spec)?;
+    let sequences = hotwords.as_ref().map_or(0, Vec::len);
+    let hotword_score = spec.hotword_score.unwrap_or(kiku_tinyasr::DEFAULT_HOTWORD_SCORE);
+    Ok(LocalRecognizer {
+        transcriber: Arc::new(recognizer),
+        decoder: LocalDecoder::TinyAsr { hotwords: hotwords.is_some() },
+        sequences,
+        hotword_score,
+    })
+}
+
+fn tinyasr_tzf_path(spec: &LocalModelSpec) -> Result<std::path::PathBuf, SpeechError> {
+    let name = match spec.language.split(['-', '_']).next().unwrap_or(spec.language).to_ascii_lowercase().as_str() {
+        "ja" => "ja.tzf",
+        "zh" => "zh.tzf",
+        "en" => "en-ru-uk.tzf",
+        _ => "ja.tzf",
+    };
+    (spec.file)(name)
 }

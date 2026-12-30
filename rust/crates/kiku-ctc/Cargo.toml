@@ -10,6 +10,7 @@ publish.workspace = true
 kiku-core = { path = "../kiku-core" }
 kiku-speech = { path = "../kiku-speech" }
 kiku-sherpa = { path = "../kiku-sherpa" }
+kiku-tinyasr = { path = "../kiku-tinyasr" }
 thiserror.workspace = true
 tracing.workspace = true
 realfft = "3"

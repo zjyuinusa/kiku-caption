@@ -34,6 +34,9 @@ pub enum LocalDecoder {
     Transducer { hotwords: bool },
     /// Streaming transducer: greedy, or modified beam search when `hotwords`.
     Streaming { hotwords: bool },
+    /// TinyASR (INT4 Zipformer, `kiku-tinyasr`): full-context pass; `hotwords` means
+    /// `set_context_phrases` is applied before each decode.
+    TinyAsr { hotwords: bool },
 }
 
 pub struct LocalRecognizer {
@@ -151,6 +154,10 @@ pub fn offline_model(model_type: LocalModelType, file: &dyn Fn(&str) -> Result<P
         | LocalModelType::StreamingTransducer
         | LocalModelType::NemoStreamingBpeTransducer => {
             return Err(SpeechError::new("model_not_found", "流式模型不是 sherpa-onnx 离线模型。"));
+        }
+        LocalModelType::TinyAsrOffline => {
+            // Routed through `kiku-tinyasr` from the dispatcher; sherpa-onnx does not load it.
+            return Err(SpeechError::new("model_not_found", "TinyASR 模型不走 sherpa-onnx。"));
         }
     })
 }

@@ -616,6 +616,7 @@ export const api = {
   localModelChoices: () => invoke<LocalModelChoices>("local_model_choices"),
   selectLocalModel: (componentId: string) => invoke<LocalModelChoices>("select_local_model", { componentId }),
   cancelDownload: () => invoke<void>("cancel_download"),
+  uninstallModel: (componentId: string) => invoke<void>("uninstall_model", { componentId }),
 
   capturePreviews: () => invoke<CapturePreview[]>("capture_previews"),
   devices: () => invoke<Devices>("audio_devices"),

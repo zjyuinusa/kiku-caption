@@ -222,6 +222,44 @@ impl ModelDownloadCoordinator {
         self.install(&entry, progress, cancel).await
     }
 
+    /// Removes an installed entry: its files, its manifest, leftover staging and `.gz` files, and
+    /// its own directory when nothing else is left in it. The shared model root (entries whose
+    /// `install_dir` is empty, such as the VAD) is never removed, only the entry's own files.
+    /// Refused while the model is in use (a meeting holds a lease on it).
+    pub fn uninstall_by_id(&self, component_id: &str) -> Result<(), InstallError> {
+        let entry = ModelCatalog::find(component_id).ok_or_else(|| InstallError::failed("unknown-component", "Unknown component id."))?;
+        self.uninstall(&entry)
+    }
+
+    pub fn uninstall(&self, entry: &ModelCatalogEntry) -> Result<(), InstallError> {
+        if self.usage.is_in_use(&entry.component_id) {
+            return Err(InstallError::failed("in-use", "The model is in use; stop recognition first."));
+        }
+        let dir = self.catalog.install_dir(entry).ok_or_else(|| InstallError::failed("no-model-dir", "The model directory is unknown."))?;
+        let remove = |path: &std::path::Path| match std::fs::remove_file(path) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => {
+                tracing::warn!(id = %entry.component_id, error = %e, "a model file could not be removed");
+                Err(InstallError::failed("io", "A model file could not be removed; close any program using it and try again."))
+            }
+        };
+        for file in &entry.files {
+            let path = dir.join(&file.name);
+            remove(&path)?;
+            remove(&with_gz_suffix(&path))?;
+        }
+        if let Some(manifest) = self.manifest_path(entry) {
+            remove(&manifest)?;
+        }
+        let _ = std::fs::remove_dir_all(dir.join(format!(".{}.staging", entry.component_id)));
+        if !entry.install_dir.is_empty() && std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_none()) {
+            let _ = std::fs::remove_dir(&dir);
+        }
+        tracing::info!(id = %entry.component_id, "component uninstalled");
+        Ok(())
+    }
+
     /// Downloads every file in order. Progress covers the whole entry (all files together).
     pub async fn install(
         &self,
@@ -566,6 +604,37 @@ mod tests {
         assert!(seen.windows(2).all(|w| w[0].completed_bytes <= w[1].completed_bytes));
         assert_eq!(seen.last().unwrap().phase_key, PHASE_VERIFYING);
         assert!(seen.iter().any(|p| p.phase_key == PHASE_DOWNLOADING && p.completed_bytes == 13));
+    }
+
+    #[tokio::test]
+    async fn uninstall_removes_the_files_and_the_empty_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = two_file_entry(b"onnx-bytes", b"tok");
+        let c = coordinator(dir.path(), vec![ok(b"onnx-bytes"), ok(b"tok")], Arc::new(ModelUsageRegistry::new()), ModelDownloadOptions::default());
+        c.install(&entry, &|_| {}, &CancellationToken::new()).await.unwrap();
+        assert!(c.status(&entry).installed);
+        c.uninstall(&entry).unwrap();
+        assert!(!c.status(&entry).installed);
+        assert!(!dir.path().join("test-model").exists());
+        // Uninstalling again is a no-op.
+        c.uninstall(&entry).unwrap();
+    }
+
+    #[tokio::test]
+    async fn uninstall_keeps_unrelated_files_and_refuses_a_model_in_use() {
+        let dir = tempfile::tempdir().unwrap();
+        let entry = two_file_entry(b"onnx-bytes", b"tok");
+        let usage = Arc::new(ModelUsageRegistry::new());
+        let c = coordinator(dir.path(), vec![ok(b"onnx-bytes"), ok(b"tok")], usage.clone(), ModelDownloadOptions::default());
+        c.install(&entry, &|_| {}, &CancellationToken::new()).await.unwrap();
+        std::fs::write(dir.path().join("test-model").join("notes.txt"), b"mine").unwrap();
+        let lease = usage.acquire("test-model");
+        assert_eq!(c.uninstall(&entry).unwrap_err().code(), "in-use");
+        assert!(c.status(&entry).installed);
+        lease.release();
+        c.uninstall(&entry).unwrap();
+        assert!(!c.status(&entry).installed);
+        assert!(dir.path().join("test-model").join("notes.txt").is_file(), "only the entry's own files are removed");
     }
 
     #[tokio::test]

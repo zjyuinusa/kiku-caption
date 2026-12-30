@@ -25,6 +25,12 @@ impl LocalEngine {
         &self.model_dir
     }
 
+    /// Drops the worker (its thread ends and the model files are closed once in-flight
+    /// translations finish), so the model can be uninstalled. The next caption starts it again.
+    pub fn unload(&self) {
+        self.worker.lock().unwrap_or_else(|e| e.into_inner()).take();
+    }
+
     fn worker(&self) -> Result<Arc<TranslateWorker>, ApiError> {
         let mut slot = self.worker.lock().unwrap_or_else(|e| e.into_inner());
         if slot.is_none() {

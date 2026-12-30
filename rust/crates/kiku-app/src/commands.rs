@@ -216,6 +216,9 @@ fn local_choices(settings: &UserSettings, catalog: &ModelCatalog, cpu: CpuFacts)
 /// model of that language is accepted; the choice applies to the next meeting.
 #[tauri::command]
 pub(crate) fn select_local_model(state: State<AppState>, component_id: String) -> Res<LocalModelChoices> {
+    if !state.model_installed(component_id.trim()) {
+        return Err("请先下载这个模型，再选用。".into());
+    }
     let mut settings = state.settings();
     choose_local_model(&mut settings, &component_id)?;
     tracing::info!(model = %component_id, "local model chosen");
@@ -256,6 +259,45 @@ pub(crate) async fn download_model(
         .install_by_id(&which, &progress, &cancel)
         .await
         .map_err(|e| format!("{}: {e}", e.code()))
+}
+
+/// Deletes a downloaded model from the model market. Refused for the VAD (every caption mode
+/// needs it), for the model a language currently uses, for the local translation model while it
+/// is the translation engine, and while a meeting runs.
+#[tauri::command]
+pub(crate) fn uninstall_model(state: State<AppState>, component_id: String) -> Res<()> {
+    let id = component_id.trim();
+    let entry = ModelCatalog::find(id).ok_or_else(|| format!("未知的模型：{id}"))?;
+    let settings = state.settings();
+    uninstall_allowed(&settings, &entry, host::live_session_id(&state).is_some())?;
+    if entry.kind == ComponentKind::TranslationModel {
+        state.local_mt.unload();
+    }
+    state.coordinator.uninstall(&entry).map_err(|e| format!("{}: {e}", e.code()))?;
+    tracing::info!(model = %id, "model uninstalled");
+    Ok(())
+}
+
+fn uninstall_allowed(settings: &UserSettings, entry: &kiku_components::ModelCatalogEntry, meeting_live: bool) -> Res<()> {
+    if meeting_live {
+        return Err("会议进行中，结束后再卸载模型。".into());
+    }
+    match entry.kind {
+        ComponentKind::VadModel => Err("语音切分模型（VAD）是必需组件，不能卸载。".into()),
+        ComponentKind::LocalAsrModel => {
+            let language = entry.language.as_deref().unwrap_or_default();
+            let chosen = ModelCatalog::chosen_local_model(language, settings.local_model_choice(language));
+            if chosen.component_id == entry.component_id {
+                Err("这是该语言当前选用的模型，请先选用其他模型再卸载。".into())
+            } else {
+                Ok(())
+            }
+        }
+        ComponentKind::TranslationModel if settings.uses_local_translation() => {
+            Err("翻译引擎正在使用本地模型，请先切换到云端 API 再卸载。".into())
+        }
+        _ => Ok(()),
+    }
 }
 
 #[tauri::command]
@@ -733,6 +775,24 @@ mod tests {
         chosen.local_models.insert("ja".into(), kiku_components::NEMOTRON_JA.into());
         let merged = keep_api_settings(UserSettings::default(), &chosen);
         assert_eq!(merged.local_model_choice("ja"), Some(kiku_components::NEMOTRON_JA), "the model choice is owned by select_local_model");
+    }
+
+    #[test]
+    fn uninstall_rules_protect_what_is_in_use() {
+        use kiku_components::{M2M100_418M, NEMOTRON_JA, PARAKEET_JA, SILERO_VAD, SPEAKER_CAMPPLUS};
+        let entry = |id: &str| ModelCatalog::find(id).unwrap();
+        let mut s = UserSettings::default();
+        assert!(uninstall_allowed(&s, &entry(SILERO_VAD), false).is_err(), "the VAD is required");
+        assert!(uninstall_allowed(&s, &entry(PARAKEET_JA), false).is_err(), "the default Japanese model is in use");
+        assert!(uninstall_allowed(&s, &entry(NEMOTRON_JA), false).is_ok());
+        assert!(uninstall_allowed(&s, &entry(SPEAKER_CAMPPLUS), false).is_ok());
+        assert!(uninstall_allowed(&s, &entry(NEMOTRON_JA), true).is_err(), "never during a meeting");
+        choose_local_model(&mut s, NEMOTRON_JA).unwrap();
+        assert!(uninstall_allowed(&s, &entry(PARAKEET_JA), false).is_ok());
+        assert!(uninstall_allowed(&s, &entry(NEMOTRON_JA), false).is_err());
+        assert!(uninstall_allowed(&s, &entry(M2M100_418M), false).is_ok());
+        s.translation_engine = "Local".into();
+        assert!(uninstall_allowed(&s, &entry(M2M100_418M), false).is_err(), "local translation uses it");
     }
 
     #[test]

@@ -67,6 +67,8 @@ pub struct UserSettings {
     /// Last meeting type chosen in the start dialog: `single` or `group`.
     pub meeting_type: String,
     pub translation_enabled: bool,
+    /// `Api` (default, cloud OpenAI-compatible API) or `Local` (on-device M2M100).
+    pub translation_engine: String,
     /// Cut long speech into caption-sized pieces at breathing pauses (`kiku_speech::split`).
     /// Off, a caption waits for the speaker to pause. Missing from older files: on.
     pub sentence_split_enabled: bool,
@@ -192,6 +194,7 @@ impl Default for UserSettings {
             minutes_privacy_ack: false,
             meeting_type: "group".into(),
             translation_enabled: false,
+            translation_engine: "Api".into(),
             sentence_split_enabled: true,
             translation_model: String::new(),
             translation_api_version: String::new(),
@@ -252,6 +255,11 @@ fn lenient_caption_mode<'de, D: Deserializer<'de>>(d: D) -> Result<CaptionMode, 
 }
 
 impl UserSettings {
+    /// Local on-device translation (M2M100) rather than the cloud API.
+    pub fn uses_local_translation(&self) -> bool {
+        self.translation_engine.eq_ignore_ascii_case("Local")
+    }
+
     /// The catalog id the user chose for a local language, if any (the catalog decides whether
     /// it is a model of that language).
     pub fn local_model_choice(&self, language: &str) -> Option<&str> {
@@ -301,6 +309,11 @@ impl UserSettings {
             self.local_asr_model = defaults.local_asr_model;
         }
         self.local_recognition_language = kiku_core::local_language(&self.local_recognition_language).into();
+        if !self.translation_engine.eq_ignore_ascii_case("Local") {
+            self.translation_engine = "Api".into();
+        } else {
+            self.translation_engine = "Local".into();
+        }
         self.local_models = std::mem::take(&mut self.local_models)
             .into_iter()
             .filter_map(|(language, id)| {

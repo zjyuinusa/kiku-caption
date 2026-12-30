@@ -11,7 +11,7 @@ It records the screen, system audio and the microphone at the same time. Live ca
   - a streaming model: text appears as people speak, but it needs a stronger CPU.
 - **Multimodal LLM API.** Speech segments are sent to an API your company provides.
 
-Translation and meeting minutes always go through an OpenAI-compatible API.
+Translation can use an OpenAI-compatible API or the on-device M2M100 model (about 0.7 s per meeting-length sentence; Japanese–Chinese is weaker than the cloud API). Meeting minutes still go through an OpenAI-compatible API.
 
 > KikuCaption is written in Rust (Tauri 2 + Svelte) and the source is in `rust/`. The executable is about 11 MB and the release zip is about 19 MB.
 > Settings, API keys, dictionaries, the meeting database and meeting files from earlier versions keep working. Developer notes are in [`docs/Rust.md`](docs/Rust.md) (Chinese).
@@ -38,7 +38,7 @@ Translation and meeting minutes always go through an OpenAI-compatible API.
 - **Saving and export:**
   - Final captions are saved to SQLite as they arrive and can be exported as JSON, TXT and SRT.
   - Meetings recover after a crash.
-- **Translation:** Optional, through your company's OpenAI-compatible API, into the current UI language. Lines already in that language are not translated.
+- **Translation:** Optional, into the current UI language, through your company's OpenAI-compatible API or the on-device M2M100 model (about 0.7 s per meeting-length sentence; Japanese–Chinese is weaker than the cloud API). Lines already in that language are not translated.
 - **Dictionaries:** Terminology dictionaries store an Initial Prompt and Hotwords per recognition language, and you can switch between them.
 - **Speaker labels:**
   - Captions can carry speaker labels (S1, S2, …).
@@ -163,7 +163,7 @@ You can minimize to the notification area during a meeting. Recognition, recordi
 
 ## Translation and meeting minutes
 
-Translation sends only finalized original captions. It never sends audio, video or partial captions.
+Cloud translation sends only finalized original captions. It never sends audio, video or partial captions. Local translation stays on this PC.
 
 - The target language is the UI language; a line already in that language is not translated.
 - Unticking translation on the home page stops new translation jobs for the following captions.
@@ -233,7 +233,7 @@ Check FFmpeg and the recording target. Recording failures are isolated from capt
   - The network is used only when you click "Download" for a model.
   - Voiceprints are computed in memory.
 - **API caption mode** sends speech segments to the speech recognition API.
-- **Translation and minutes** send only final text, never audio.
+- **Cloud translation and minutes** send only final text, never audio. Local translation does not use the network.
 - **Logs** never record full captions, translated text, raw PCM or API keys.
 - Follow your company's policies on recording, transcribing and handling meeting data.
 

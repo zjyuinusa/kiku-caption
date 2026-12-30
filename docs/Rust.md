@@ -20,7 +20,7 @@ Silero VAD 与说话人嵌入；不再有独立的识别子进程。
   JSON/TXT/SRT 导出、崩溃恢复、退出时先安全停止会议。
 - 两种字幕模式：本地模型（默认；识别语言可选日语、英语、中文，每种语言一个模型），或按 VAD 切段后调用云端语音识别 API（四种协议，见第 11 节）。两种模式都可以标说话人（S1、S2…）。
 - 云端 API 统一设置（第 11 节）：服务商档案（地址、密钥、代理、超时只填一次）+ 每个功能（语音识别、翻译、会议要点、语音合成）各自选服务商和模型；预设：阿里云百炼、OpenAI、自定义 OpenAI 兼容。
-- 翻译：持久化翻译队列（并发 2）、会议中开关翻译、译文实时补到时间线与浮窗。
+- 翻译：持久化翻译队列（并发 2）、会议中开关翻译、译文实时补到时间线与浮窗。引擎为云端 API 或本地 M2M100（`kiku-mt`）。
 - 会议要点（摘要）生成。会后校正版字幕已移除。
 - 历史会议、删除（隔离后删除）、回放窗口（点击字幕跳转、倍速、字幕偏移、搜索）。
 - 字幕浮窗（透明、置顶、可拖动、边缘缩放、鼠标穿透默认关闭）。创建和关闭窗口的命令是异步的，避免在 Windows 上卡住主线程。拖动和缩放走前端的 `startDragging` / `startResizeDragging`。托盘可显示/隐藏浮窗、开关鼠标穿透，并随会议状态启用开始或停止。
@@ -66,6 +66,7 @@ rust/
 │  ├─ kiku-sherpa          # sherpa-onnx C API（运行时加载）：NeMo CTC、离线与流式 transducer（可带热词）、Silero VAD、说话人嵌入；本地识别器的构建（build_local_recognizer）
 │  ├─ kiku-ctc             # 日语 CTC 的热词识别：ort + fbank + CTC 前缀束搜索 + 热词图（Aho-Corasick）；应用和 CLI 都经它的 build_local_recognizer 加载本地模型
 │  ├─ kiku-ai              # 云端 API：翻译队列、会议要点、分段转写（4 种协议）、语音合成、按服务商拼 URL
+│  ├─ kiku-mt              # 本地 M2M100 翻译（ort + tokenizer.json）
 │  ├─ kiku-voice           # 按键同传会话：预录、百炼实时同传 WebSocket / 识别→翻译→合成、播放队列、原声直通
 │  ├─ kiku-components      # 环境检查、sherpa 模型目录（离线 / 流式各一）、下载与更新、CPU 推荐
 │  ├─ kiku-cli             # 命令行 kiku-cli（转写 / 测试 ASR API / 翻译 / 语音合成）
@@ -297,6 +298,7 @@ KIKU_ASR_ENDPOINT=https://api.openai.com/v1/audio/transcriptions KIKU_ASR_PROTOC
 KIKU_ASR_MODEL=gpt-transcribe KIKU_ASR_API_KEY=... kiku-cli test-api --language auto
 
 kiku-cli translate "本日の会議を始めます。" --from ja --to zh
+kiku-cli translate lines.txt --engine local --from ja --to zh   # 本机 M2M100，按行打印耗时
 # 带术语表和已知误识别（调 Prompt 用；省略时没有术语表，Prompt 与没有词典的桌面版一致）
 kiku-cli --use-app-settings translate "来週からキリンプロジェクトでミルバスを導入します。" --from ja --to zh \
   --glossary "Kirin,Milvus" --hint "ミルバス=Milvus"

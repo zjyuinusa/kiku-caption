@@ -1,15 +1,21 @@
-# 翻译（公司 OpenAI 兼容 API）
+# 翻译（云端 API 或本地模型）
 
-启用翻译时，程序把**已确认的 final 字幕文本**逐条异步发送到公司内部 OpenAI 兼容 API，翻译成目标语言（中文、日文或英文）
-并显示、保存。**不上传音频、partial、PCM 或视频**（见文末「不会上传哪些数据」）。
+启用翻译时，程序把**已确认的 final 字幕文本**逐条异步翻译成目标语言（中文、日文或英文）并显示、保存。引擎在「设置 → API 设置」选择：
 
-实现：`rust/crates/kiku-ai`
+- **云端 API**（默认）：发到已配置的 OpenAI 兼容接口。**不上传音频、partial、PCM 或视频**（见文末「不会上传哪些数据」）。
+- **本地模型**：本机 M2M100-418M（ONNX int8），不需要 API Key，字幕文本不离开这台电脑。会议风格短句大约 **每句 0.7 秒**；FLEURS 长句在本机 Rust 路径上大约 **1.7–2.3 秒**（同机 Python ORT 约 0.7–0.9 秒）。**日↔中质量弱于云端 API**。术语表只能做译后替换：原文命中术语或已知误识别时，把译文里已出现的写法改成列出的拼写；模型没写出该术语时无法补上。
+
+实现：`rust/crates/kiku-ai`、`rust/crates/kiku-mt`
 
 | 文件 | 职责 |
 |---|---|
 | `chat.rs` | OpenAI 兼容 Chat Completions 客户端（翻译与会议要点共用）、错误分类、退避 |
 | `translation.rs` | 版本化 Prompt、入队规则、单条翻译、持久化后台队列 |
+| `local.rs` | 本地引擎，走同一 `Translator` 接口；推理在独立线程，队列满时丢弃过期请求 |
+| `kiku-mt` | M2M100 分词、贪心解码（KV cache，最多 `2×输入+16` 个新 token，2 条 intra-op 线程） |
 | `minutes.rs` / `template.rs` | 滚动会议纪要（`minutes.json` → `meeting-minutes.md`） |
+
+本地模型与语音模型一样由 `kiku-components` 按固定提交下载并校验 SHA-256 / 大小，目录 `models/sherpa/m2m100-418m-int8/`（`encoder.int8.onnx`、`decoder.int8.onnx`、`tokenizer.json`）。来源：Hugging Face `Xenova/m2m100_418M` 提交 `9c374f0b7aca709787cea97b047bfbbd1559d177`。
 
 ## 配置（全部可配置，不硬编码厂商域名/deployment/api-version）
 
@@ -115,8 +121,8 @@ final 原文 →（立即保存 + 界面立即显示）→ 写入 `TranslationJo
 
 ## 界面
 
-「设置 → API 设置」：翻译与会议要点各自选择服务商（默认主服务商）和模型；服务商档案里是 Base URL、API Version、认证模式、Header 名、代理、超时、
-最大重试次数和 API Key 安全输入（保存/清除，只显示是否已保存）；**测试**按钮。启用开关在「设置 → 常用」，目标语言跟随界面语言。
+「设置 → API 设置」：翻译引擎选「云端 API」或「本地模型」。云端时翻译与会议要点各自选择服务商（默认主服务商）和模型；服务商档案里是 Base URL、API Version、认证模式、Header 名、代理、超时、
+最大重试次数和 API Key 安全输入（保存/清除，只显示是否已保存）；**测试**按钮。本地时同一页显示模型是否已安装，并可下载。启用开关在首页，目标语言跟随界面语言。
 （上面 `appsettings.json` 的 `Translation.Enabled` 是管理员强制开关，`MaxConcurrency` / `SourceLanguage` 是队列默认值。`Endpoint` / `Model` / `ApiVersion` 只在第一次迁移旧设置、且用户没存过地址时作为默认值。）
 
 - **测试连接**：发送固定的非敏感示例句（日语 `本日の会議を始めます。` 或中文 `今天的会议现在开始。`），
@@ -133,7 +139,7 @@ final 原文 →（立即保存 + 界面立即显示）→ 写入 `TranslationJo
 
 ## 离线与错误行为
 
-- 翻译关闭 / 无 Key / 网络断开 / 认证失败：**原文字幕与录屏照常运行**，不阻塞、不丢原文。
+- 翻译关闭 / 无 Key / 本地模型未下载 / 网络断开 / 认证失败：**原文字幕与录屏照常运行**，不阻塞、不丢原文。
 - 程序退出：取消当前 HTTP 请求，`Pending` 任务保留，下次启动自动继续。
 
 ## 真实公司 API 验证步骤（需要**非敏感**的配置信息）

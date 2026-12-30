@@ -616,7 +616,8 @@ mod tests {
                 "x-asr-zh-en",
                 "x-asr-zh-en-streaming-160ms",
                 "silero-vad",
-                "speaker-campplus"
+                "speaker-campplus",
+                "m2m100-418m"
             ]
         );
         let vad = &all[6];
@@ -627,9 +628,9 @@ mod tests {
         assert!(!all[0].installed && !all[7].installed);
         assert_eq!(all[1].total_bytes, 682_215_356);
         let languages: Vec<Option<&str>> = all.iter().map(|s| s.language.as_deref()).collect();
-        assert_eq!(languages, [Some("ja"), Some("ja"), Some("en"), Some("en"), Some("zh"), Some("zh"), None, None]);
+        assert_eq!(languages, [Some("ja"), Some("ja"), Some("en"), Some("en"), Some("zh"), Some("zh"), None, None, None]);
         let streaming: Vec<bool> = all.iter().map(|s| s.streaming).collect();
-        assert_eq!(streaming, [false, true, false, true, false, true, false, false]);
-        assert!(all[..6].iter().all(|s| s.supports_hotwords) && !vad.supports_hotwords);
+        assert_eq!(streaming, [false, true, false, true, false, true, false, false, false]);
+        assert!(all[..6].iter().all(|s| s.supports_hotwords) && !vad.supports_hotwords && !all[8].supports_hotwords);
     }
 }

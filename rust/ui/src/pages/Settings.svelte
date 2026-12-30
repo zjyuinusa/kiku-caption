@@ -38,6 +38,7 @@
       VoicePreRollMs: typeof s.VoicePreRollMs === "number" ? s.VoicePreRollMs : 300,
       VoiceMinHoldMs: typeof s.VoiceMinHoldMs === "number" ? s.VoiceMinHoldMs : 300,
       VoiceMaxHoldSeconds: typeof s.VoiceMaxHoldSeconds === "number" ? s.VoiceMaxHoldSeconds : 60,
+      TranslationEngine: s.TranslationEngine === "Local" ? "Local" : "Api",
     };
   }
 
@@ -206,7 +207,11 @@
     saving = true;
     status = null;
     try {
-      const next = withCaptionDefaults(draft);
+      const next = withCaptionDefaults({
+        ...draft,
+        // The engine is chosen on the API tab; a general save must not roll it back.
+        TranslationEngine: app.settings?.TranslationEngine === "Local" ? "Local" : "Api",
+      });
       draft = next;
       await api.saveSettings(next);
       // The backend keeps VoiceInstalled / VoiceEnabled (owned by the environment page's commands).

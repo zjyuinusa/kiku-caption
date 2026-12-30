@@ -15,6 +15,7 @@
 //! x-asr-160ms-streaming-zh-en-punct-int8/encoder.int8.onnx, decoder.onnx, joiner.int8.onnx, tokens.txt
 //! silero_vad.onnx
 //! speaker/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx
+//! m2m100-418m-int8/{encoder,decoder}.int8.onnx, tokenizer.json
 //! ```
 //!
 //! Each local recognition language has two models: an offline one (re-recognizes the current
@@ -43,6 +44,8 @@ pub const XASR_ZH_STREAMING: &str = "x-asr-zh-en-streaming-160ms";
 pub const SILERO_VAD: &str = "silero-vad";
 /// Catalog id of the 3D-Speaker CAM++ speaker-embedding model.
 pub const SPEAKER_CAMPPLUS: &str = "speaker-campplus";
+/// Catalog id of M2M100-418M (ONNX int8 encoder + merged quantized decoder) for local translation.
+pub const M2M100_418M: &str = "m2m100-418m";
 
 /// Hugging Face copies of the sherpa-onnx exports by the k2-fsa maintainer, each pinned to one commit.
 const PARAKEET_JA_BASE: &str = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8/resolve/bef18eb066808c90bd0f5df5be685767b0732de8";
@@ -61,6 +64,8 @@ const NEMOTRON_EN_BASE: &str = "https://huggingface.co/csukuangfj2/sherpa-onnx-n
 /// export); this is its top directory, and `<dir>.tar.bz2` the asset name.
 const XASR_ZH_STREAMING_ARCHIVE_DIR: &str = "sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05";
 const SHERPA_RELEASES: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download";
+/// Xenova's ONNX export of `facebook/m2m100_418M`, pinned to one commit.
+const M2M100_BASE: &str = "https://huggingface.co/Xenova/m2m100_418M/resolve/9c374f0b7aca709787cea97b047bfbbd1559d177";
 
 pub use kiku_core::LocalModelType;
 
@@ -72,6 +77,9 @@ pub enum ComponentKind {
     VadModel,
     /// Speaker embeddings for speaker labels.
     SpeakerModel,
+    /// Local translation model (M2M100). Downloaded from the translation settings, not the
+    /// environment page's recognition-model list.
+    TranslationModel,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -328,6 +336,34 @@ impl ModelCatalogEntry {
         }
     }
 
+    pub fn m2m100_418m() -> Self {
+        let file = |name: &str, remote: &str, sha256: &str, size: u64| ComponentFile::new(name, format!("{M2M100_BASE}/{remote}"), sha256, size);
+        Self {
+            component_id: M2M100_418M.into(),
+            kind: ComponentKind::TranslationModel,
+            name_key: "Models.M2m100".into(),
+            install_dir: "m2m100-418m-int8".into(),
+            model_type: None,
+            language: None,
+            files: vec![
+                file(
+                    "encoder.int8.onnx",
+                    "onnx/encoder_model_int8.onnx",
+                    "b47e2d5f3fe1123a8916a30ac0cf648870faef00d33fbd06afa9a333d8a3c457",
+                    284_068_198,
+                ),
+                file(
+                    "decoder.int8.onnx",
+                    "onnx/decoder_model_merged_quantized.onnx",
+                    "007654bcabb6cea6fd3bde34ce933137b431330b3755781145d7b6906270b45a",
+                    344_128_178,
+                ),
+                file("tokenizer.json", "tokenizer.json", "03d9e111731c2d71f39a2c2a88499743e4c251385d07f0384b4349a23ba54363", 7_988_527),
+            ],
+            archive: None,
+        }
+    }
+
     pub fn speaker_campplus() -> Self {
         Self {
             component_id: SPEAKER_CAMPPLUS.into(),
@@ -398,6 +434,7 @@ impl ModelCatalog {
             ModelCatalogEntry::xasr_zh_streaming(),
             ModelCatalogEntry::silero_vad(),
             ModelCatalogEntry::speaker_campplus(),
+            ModelCatalogEntry::m2m100_418m(),
         ]
     }
 
@@ -524,7 +561,7 @@ mod tests {
     #[test]
     fn catalog_ids_are_stable_and_every_file_is_pinned() {
         let ids: Vec<String> = ModelCatalog::entries().into_iter().map(|e| e.component_id).collect();
-        assert_eq!(ids, [PARAKEET_JA, NEMOTRON_JA, PARAKEET_EN, NEMOTRON_EN, XASR_ZH, XASR_ZH_STREAMING, SILERO_VAD, SPEAKER_CAMPPLUS]);
+        assert_eq!(ids, [PARAKEET_JA, NEMOTRON_JA, PARAKEET_EN, NEMOTRON_EN, XASR_ZH, XASR_ZH_STREAMING, SILERO_VAD, SPEAKER_CAMPPLUS, M2M100_418M]);
         for entry in ModelCatalog::entries() {
             assert!(entry.install_dir.is_empty() || is_safe_relative_install_path(&entry.install_dir), "{}", entry.install_dir);
             if let Some(archive) = &entry.archive {
@@ -574,6 +611,10 @@ mod tests {
         // file by file under the names the loader expects.
         assert_eq!(ModelCatalogEntry::xasr_zh_streaming().download_bytes(), 133_898_007);
         assert_eq!(ModelCatalogEntry::nemotron_ja().download_bytes(), ModelCatalogEntry::nemotron_ja().total_bytes());
+        assert_eq!(ModelCatalogEntry::m2m100_418m().total_bytes(), 284_068_198 + 344_128_178 + 7_988_527);
+        assert_eq!(ModelCatalogEntry::m2m100_418m().kind, ComponentKind::TranslationModel);
+        assert!(ModelCatalogEntry::m2m100_418m().files[0].url.contains("/onnx/encoder_model_int8.onnx"));
+        assert!(ModelCatalogEntry::m2m100_418m().files[1].url.contains("/onnx/decoder_model_merged_quantized.onnx"));
         let offline = ModelCatalogEntry::xasr_zh();
         assert!(offline.files[0].url.ends_with("/encoder-epoch-99-avg-1.int8.onnx"));
         assert_eq!(offline.download_bytes(), offline.total_bytes());

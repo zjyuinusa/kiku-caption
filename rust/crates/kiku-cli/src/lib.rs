@@ -213,20 +213,27 @@ pub async fn execute(cli: Cli) -> Result<(), CliError> {
             let _ = voice; // already applied through `tts_override`
             run_tts(&api, &text, &out).await
         }
-        Command::Translate { text, from, to, glossary, hint } => {
-            let api = resolve_api(
-                &translation_flags,
-                &env.translation,
-                app_api(Feature::Translation),
-                TRANSLATION_DEFAULTS,
-            )
-            .map_err(CliError::new)?;
+        Command::Translate { text, from, to, engine, glossary, hint } => {
             let app_from = app.as_ref().map(|s| s.recognition_language.as_str()).filter(|s| !kiku_core::is_auto_language(s));
             let from = language_or(from.as_deref(), app_from, "ja");
             let app_to = app.as_ref().map(|s| kiku_core::ui_target_language(&s.ui_language).to_string());
             let to = language_or(to.as_deref(), app_to.as_deref(), "zh");
             let corrections = parse_hints(&hint)?;
-            run_translate(&api, &text, &from, &to, Glossary::new(glossary, corrections)).await
+            let glossary = Glossary::new(glossary, corrections);
+            if engine.eq_ignore_ascii_case("local") {
+                commands::run_translate_local(&layout.runtime_dir, &layout.model_dir, &text, &from, &to, glossary).await
+            } else if engine.eq_ignore_ascii_case("api") {
+                let api = resolve_api(
+                    &translation_flags,
+                    &env.translation,
+                    app_api(Feature::Translation),
+                    TRANSLATION_DEFAULTS,
+                )
+                .map_err(CliError::new)?;
+                run_translate(&api, &text, &from, &to, glossary).await
+            } else {
+                Err(CliError::new("--engine 只能是 api 或 local。"))
+            }
         }
         Command::Extract { files, text_only, json } => {
             let api = resolve_api(

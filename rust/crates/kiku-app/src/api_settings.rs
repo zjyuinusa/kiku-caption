@@ -388,11 +388,14 @@ async fn run_basic_feature(state: &AppState, feature: Feature) -> Res<FeatureTes
             }))
         }
         Feature::Translation => {
-            let model = shared.read().unwrap_or_else(|p| p.into_inner()).model.clone();
             let target = kiku_core::ui_target_language(&s.ui_language).to_string();
             // A connection test, not a meeting: a source that is not the UI language.
             let (source, text) = if target == "ja" { ("zh", "今天的会议现在开始。") } else { ("ja", "本日の会議を始めます。") };
-            let client = ChatClient::new(shared, keys);
+            let model = if s.uses_local_translation() {
+                kiku_components::M2M100_418M.to_string()
+            } else {
+                shared.read().unwrap_or_else(|p| p.into_inner()).model.clone()
+            };
             let request = TranslationRequest {
                 text: text.into(),
                 source_language: source.into(),
@@ -402,7 +405,11 @@ async fn run_basic_feature(state: &AppState, feature: Feature) -> Res<FeatureTes
                 // A connection test, not a meeting: no dictionary.
                 glossary: Default::default(),
             };
-            client.translate(&request).await.map(text_result).map_err(code)
+            if s.uses_local_translation() {
+                kiku_ai::LocalTranslator::waiting(state.local_mt.clone()).translate(&request).await.map(text_result).map_err(code)
+            } else {
+                ChatClient::new(shared, keys).translate(&request).await.map(text_result).map_err(code)
+            }
         }
         Feature::Summary => {
             let model = shared.read().unwrap_or_else(|p| p.into_inner()).model.clone();

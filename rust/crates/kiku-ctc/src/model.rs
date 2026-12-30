@@ -16,6 +16,14 @@ use std::sync::{Mutex, OnceLock};
 static RUNTIME: OnceLock<(PathBuf, ort::environment::Environment)> = OnceLock::new();
 static INIT: Mutex<()> = Mutex::new(());
 
+/// The process-wide ONNX Runtime environment created by [`init_onnxruntime`].
+pub fn ort_environment() -> Result<&'static ort::environment::Environment, CtcError> {
+    RUNTIME.get().map(|(_, env)| env).ok_or_else(|| CtcError::RuntimeLoadFailed {
+        path: PathBuf::new(),
+        message: "onnxruntime is not initialised (call init_onnxruntime first)".into(),
+    })
+}
+
 /// Opens onnxruntime from `path` (full path) once per process. Calling it again with the same
 /// file is a no-op; another file is an error.
 pub fn init_onnxruntime(path: &Path) -> Result<(), CtcError> {

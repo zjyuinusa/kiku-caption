@@ -14,6 +14,7 @@ kiku-core = { path = "../kiku-core" }
 kiku-recording = { path = "../kiku-recording" }
 kiku-sherpa = { path = "../kiku-sherpa" }
 kiku-ctc = { path = "../kiku-ctc" }
+kiku-mt = { path = "../kiku-mt" }
 kiku-speech = { path = "../kiku-speech" }
 clap = { version = "4", features = ["derive"] }
 serde_json.workspace = true

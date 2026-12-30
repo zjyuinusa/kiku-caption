@@ -40,6 +40,8 @@ export interface Settings {
   /** Last meeting type from the start dialog: `single` | `group`. */
   MeetingType: string;
   TranslationEnabled: boolean;
+  /** `Api` (cloud) or `Local` (on-device M2M100). */
+  TranslationEngine: string;
   SentenceSplitEnabled: boolean;
   SubtitleFontSize: number;
   SubtitleOpacity: number;

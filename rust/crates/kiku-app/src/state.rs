@@ -1,11 +1,15 @@
 //! Composition root: the long-lived services shared by the Tauri commands.
 
 use kiku_ai::translation::QueueTiming;
-use kiku_ai::{ApiSegmentTranscriber, ApiSettings, ChatClient, GlossaryProvider, KeySource, RealtimeAsr, SharedSettings, TranslationQueue};
+use kiku_ai::{
+    ApiSegmentTranscriber, ApiSettings, ChatClient, GlossaryProvider, KeySource, LocalEngine, LocalTranslator, RealtimeAsr,
+    RoutingTranslator, SharedSettings, TranslationQueue, Translator,
+};
 use kiku_config::api::{resolve_feature, Feature, LegacyDefaults, ResolvedFeature};
 use kiku_components::{
     model_directory, probe_sherpa_runtime, sherpa_runtime_dir, ModelCatalog, ModelCatalogEntry, ModelDownloadCoordinator,
-    ModelDownloadOptions, ModelLease, ModelUsageRegistry, ReqwestTransport, SecureDownloader, SILERO_VAD, SPEAKER_CAMPPLUS,
+    ModelDownloadOptions, ModelLease, ModelUsageRegistry, ReqwestTransport, SecureDownloader, M2M100_418M, SILERO_VAD,
+    SPEAKER_CAMPPLUS,
 };
 use kiku_config::{user_data_dir, AppConfig, DictionaryStore, SecretStore, UserSettings, UserSettingsStore};
 use kiku_core::session::SessionStateMachine;
@@ -106,6 +110,8 @@ pub struct AppState {
     pub storage: Arc<SessionRecorder>,
     pub store: Arc<TranscriptStore>,
     pub translation: Option<Arc<TranslationQueue>>,
+    /// On-device M2M100; started on the first local translation.
+    pub local_mt: Arc<LocalEngine>,
     /// Live settings of the translation feature (its provider's URL, model, auth, ...).
     pub api: SharedSettings,
     /// Live settings of the speech-recognition feature (cloud API caption mode). With a streaming
@@ -229,9 +235,19 @@ impl AppState {
             let (store, dictionaries, settings) = (store.clone(), dictionaries.clone(), settings.clone());
             Arc::new(move |session_id| crate::minutes::session_glossary(&store, &dictionaries, &settings, session_id))
         };
+        let local_mt = Arc::new(LocalEngine::new(
+            sherpa.dir.join("onnxruntime.dll"),
+            model_dir.join("m2m100-418m-int8"),
+        ));
+        let route_settings = settings.clone();
+        let translator: Arc<dyn Translator> = Arc::new(RoutingTranslator::new(
+            Arc::new(ChatClient::new(api.clone(), keys)),
+            LocalTranslator::new(local_mt.clone()),
+            Arc::new(move || route_settings.lock().unwrap_or_else(|p| p.into_inner()).uses_local_translation()),
+        ));
         let translation = Some(Arc::new(TranslationQueue::start(
             store.clone(),
-            Arc::new(ChatClient::new(api.clone(), keys)),
+            translator,
             api.clone(),
             QueueTiming::default(),
             Arc::new(move |outcome| {
@@ -265,6 +281,7 @@ impl AppState {
             storage,
             store,
             translation,
+            local_mt,
             api,
             asr,
             asr_segments,
@@ -354,6 +371,10 @@ impl AppState {
 
     /// Provider, address, model and key are all usable for `feature`.
     pub(crate) fn feature_status(&self, settings: &UserSettings, feature: Feature) -> FeatureStatus {
+        if feature == Feature::Translation && settings.uses_local_translation() {
+            let ok = self.runtime_present() && self.model_installed(M2M100_418M);
+            return FeatureStatus { config_ok: ok, key_ok: true };
+        }
         let Some(resolved) = resolve(settings, feature) else { return FeatureStatus::default() };
         let live = live_feature_settings(settings, &self.secrets, feature);
         let scheme = if feature == Feature::Asr && resolved.asr_protocol.is_streaming() { "wss://" } else { "https://" };

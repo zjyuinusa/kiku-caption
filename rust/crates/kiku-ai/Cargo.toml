@@ -11,6 +11,7 @@ kiku-core = { path = "../kiku-core" }
 kiku-config = { path = "../kiku-config" }
 kiku-storage = { path = "../kiku-storage" }
 kiku-speech = { path = "../kiku-speech" }
+kiku-mt = { path = "../kiku-mt" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

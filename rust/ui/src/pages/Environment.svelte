@@ -130,7 +130,7 @@
   ];
 
   const rows = $derived(models.length ? models : KNOWN);
-  const sharedRows = $derived(rows.filter((m) => m.kind !== "LocalAsrModel"));
+  const sharedRows = $derived(rows.filter((m) => m.kind !== "LocalAsrModel" && m.kind !== "TranslationModel"));
 
   function localRows(language: string): ModelStatus[] {
     return rows.filter((m) => m.kind === "LocalAsrModel" && m.language === language);

@@ -35,7 +35,7 @@ pub use error::CtcError;
 pub use hotwords::{HotwordEntry, encode_hotwords, parse_hotword};
 pub use kiku_sherpa::{LocalDecoder, LocalModelSpec, LocalRecognizer};
 pub use local::build_local_recognizer;
-pub use model::{CtcModel, LogProbs, init_onnxruntime};
+pub use model::{CtcModel, LogProbs, init_onnxruntime, ort_environment};
 pub use recognizer::{HotwordCtcConfig, HotwordCtcRecognizer};
 pub use tokens::TokenTable;
 

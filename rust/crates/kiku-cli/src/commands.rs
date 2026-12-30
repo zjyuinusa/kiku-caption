@@ -7,7 +7,7 @@ use crate::error::CliError;
 use crate::output::render;
 use crate::wav::load_wav;
 use kiku_ai::{
-    ApiSegmentTranscriber, ApiSettings, AuthMode, ChatClient, FnKeySource, Glossary, KeySource,
+    ApiSegmentTranscriber, ApiSettings, AuthMode, ChatClient, FnKeySource, Glossary, KeySource, LocalEngine, LocalTranslator,
     SharedSettings, TranslationRequest, Translator, TtsClient,
 };
 use kiku_ai::{prompt_version_for, test_asr_api};
@@ -311,6 +311,63 @@ pub(crate) async fn run_translate(
         .await?;
     println!("{translated}");
     Ok(())
+}
+
+/// Local M2M100: one sentence, a UTF-8 text file, or stdin (`-`). Prints `millis<TAB>translation`.
+pub(crate) async fn run_translate_local(
+    runtime_dir: &Path,
+    model_dir: &Path,
+    text: &str,
+    from: &str,
+    to: &str,
+    glossary: Glossary,
+) -> Result<(), CliError> {
+    if !glossary.is_empty() {
+        eprintln!("kiku-cli: 术语表 {} 项，已知误识别 {} 条（本地引擎只做译后替换）", glossary.terms.len(), glossary.corrections.len());
+    }
+    let lines = local_lines(text)?;
+    let engine = Arc::new(LocalEngine::new(runtime_dir.join("onnxruntime.dll"), model_dir.join("m2m100-418m-int8")));
+    let translator = LocalTranslator::waiting(engine);
+    let mut total = 0u128;
+    let mut n = 0usize;
+    for line in lines {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let started = Instant::now();
+        let translated = translator
+            .translate(&TranslationRequest {
+                text: line,
+                source_language: from.to_string(),
+                target_language: to.to_string(),
+                model: kiku_mt::LOCAL_MODEL_ID.into(),
+                prompt_version: prompt_version_for(from, to),
+                glossary: glossary.clone(),
+            })
+            .await?;
+        let ms = started.elapsed().as_millis();
+        total += ms;
+        n += 1;
+        println!("{ms}\t{translated}");
+    }
+    if n > 0 {
+        eprintln!("kiku-cli: {n} 句，平均 {} ms", total / n as u128);
+    }
+    Ok(())
+}
+
+fn local_lines(text: &str) -> Result<Vec<String>, CliError> {
+    if text == "-" {
+        let mut buf = String::new();
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf).map_err(|e| CliError::new(e.to_string()))?;
+        return Ok(buf.lines().map(str::to_string).collect());
+    }
+    let path = Path::new(text);
+    if path.is_file() {
+        let buf = std::fs::read_to_string(path).map_err(|e| CliError::new(format!("{}：{e}", path.display())))?;
+        return Ok(buf.lines().map(str::to_string).collect());
+    }
+    Ok(vec![text.to_string()])
 }
 
 /// Reads the materials locally (nothing leaves the machine for this step) and asks the summary

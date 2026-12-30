@@ -17,7 +17,8 @@ KikuCaption 使用以下第三方组件。各组件版权归其作者所有，�
 | png（开始会议时的屏幕/窗口缩略图） | 0.18.1 | MIT OR Apache-2.0 |
 | tar / filetime（解开模型发布包 `.tar.bz2`，只取目录里列出的文件） | 0.4.47 / 0.2.30 | MIT OR Apache-2.0 |
 | bzip2 / libbz2-rs-sys（纯 Rust 的 bzip2 解压） | 0.6.1 / 0.2.8 | MIT OR Apache-2.0 / bzip2-1.0.6 |
-| ort / ort-sys（日语离线 CTC 的热词识别，`load-dynamic`，运行时加载随包的 `onnxruntime.dll`，不另带运行库） | 2.0.0-rc.15 | MIT OR Apache-2.0 |
+| ort / ort-sys（日语离线 CTC 的热词识别与本地翻译，`load-dynamic`，运行时加载随包的 `onnxruntime.dll`，不另带运行库） | 2.0.0-rc.15 | MIT OR Apache-2.0 |
+| tokenizers（本地翻译读取 Hugging Face `tokenizer.json`） | 0.21.4 | Apache-2.0 |
 | realfft / rustfft（日语离线 CTC 热词识别的 fbank 前端） | 3.5.1 / 6.4.1 | MIT / MIT OR Apache-2.0 |
 | Svelte（前端，编译后嵌入 exe） | 5.60.2 | MIT |
 | @tauri-apps/api | 2.13.0 | MIT OR Apache-2.0 |
@@ -82,6 +83,14 @@ VB-CABLE（VB-Audio Virtual Cable）是 VB-Audio 的捐赠软件（donationware�
 | 3D-Speaker CAM++（`3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx`） | Apache-2.0 | github.com/modelscope/3D-Speaker `LICENSE` |
 
 下载后按固定的 SHA-256 与文件大小校验（见 [`docs/UserGuide.md`](docs/UserGuide.md)）。每种本地识别语言只需要下载自己选用的那一个模型（离线或流式）。Parakeet 权重（日语、英语）使用须遵守 CC-BY-4.0：保留署名 “NVIDIA, Parakeet”，注明许可并标明是否修改。Nemotron 3.5 ASR 按 OpenMDW-1.1 使用；Nemotron Speech Streaming EN 按 NVIDIA Open Model License 使用，再分发时附带该许可并保留声明 “Licensed by NVIDIA Corporation under the NVIDIA Open Model License”。int8 量化与 ONNX 导出由 k2-fsa 完成，KikuCaption 未改动权重。X-ASR（离线与流式）按 Apache-2.0 使用，再分发时附带 Apache-2.0 许可文本与原有声明。
+
+## 本地翻译模型（不随包发布，在「设置 → API 设置」按需下载）
+
+| 组件 | 许可证 | 核对来源 |
+|---|---|---|
+| M2M100-418M（`facebook/m2m100_418M`，MIT；ONNX 导出与 int8 / 量化文件来自 Hugging Face `Xenova/m2m100_418M` 提交 `9c374f0b7aca709787cea97b047bfbbd1559d177`：`onnx/encoder_model_int8.onnx`、`onnx/decoder_model_merged_quantized.onnx`、`tokenizer.json`；本地字幕翻译） | MIT | Hugging Face 模型卡 `facebook/m2m100_418M` `license: mit`；Xenova 导出页 |
+
+KikuCaption 未改动权重。下载后按固定的 SHA-256 与文件大小校验。
 
 ## FFmpeg 与分发义务（务必阅读）
 

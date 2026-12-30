@@ -168,14 +168,11 @@ pub async fn start(
         translation_enabled: Some(caps.translation_enabled),
         translation_source: Some(language.clone()),
         translation_target: Some(target),
-        translation_model: Some(
-            state
-                .api
-                .read()
-                .unwrap_or_else(|p| p.into_inner())
-                .model
-                .clone(),
-        ),
+        translation_model: Some(if settings.uses_local_translation() {
+            kiku_components::M2M100_418M.to_string()
+        } else {
+            state.api.read().unwrap_or_else(|p| p.into_inner()).model.clone()
+        }),
     };
     let root = state.storage_options.resolve_output_root();
     let directory = build_session_directory(&root, &session).map_err(|e| e.to_string())?;
@@ -522,7 +519,14 @@ fn spawn_events(
                             .ui_language
                             .clone();
                         let target = kiku_core::ui_target_language(&ui);
-                        let model = api.read().unwrap_or_else(|p| p.into_inner()).model.clone();
+                        let model = {
+                            let live = settings.lock().unwrap_or_else(|p| p.into_inner());
+                            if live.uses_local_translation() {
+                                kiku_components::M2M100_418M.to_string()
+                            } else {
+                                api.read().unwrap_or_else(|p| p.into_inner()).model.clone()
+                            }
+                        };
                         let options = SessionTranslationOptions {
                             source_language: language.clone(),
                             target_language: target.to_string(),

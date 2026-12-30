@@ -5,6 +5,7 @@
   import {
     api,
     ASR_PROTOCOLS,
+    bytes,
     errorText,
     FEATURE_FIELD,
     FEATURES,
@@ -12,6 +13,7 @@
     isStreamingAsr,
     NO_HINT_PROTOCOLS,
     NO_MODEL_PROTOCOLS,
+    on,
     TTS_PROTOCOLS,
     VOICE_PROTOCOLS,
     type ApiConfigView,
@@ -20,6 +22,8 @@
     type FeatureKey,
     type FeaturePresetView,
     type FeatureSettings,
+    type InstallProgress,
+    type ModelStatus,
     type PresetView,
   } from "../api";
   import { langName, t } from "../i18n.svelte";
@@ -38,8 +42,19 @@
   let featureStatus = $state<Record<string, Status>>({});
   let featuresStatus = $state<Status | null>(null);
   let busy = $state(false);
+  let mtModel = $state<ModelStatus | null>(null);
+  let mtDownloading = $state(false);
+  let mtProgress = $state<InstallProgress | null>(null);
+  let mtError = $state("");
+  const LOCAL_MT = "m2m100-418m";
+  const localEngine = $derived(app.settings?.TranslationEngine === "Local");
 
-  onMount(load);
+  onMount(() => {
+    load();
+    return on("model-progress", (p) => {
+      if (p.which === LOCAL_MT) mtProgress = p.progress;
+    });
+  });
 
   async function load() {
     try {
@@ -48,14 +63,51 @@
       primary = c.primaryProviderId;
       features = structuredClone(c.features);
       loadError = "";
+      await refreshModel();
     } catch (e) {
       loadError = errorText(e);
     }
   }
 
+  async function refreshModel() {
+    try {
+      mtModel = (await api.modelStatus()).find((m) => m.componentId === LOCAL_MT) ?? null;
+    } catch {
+      mtModel = null;
+    }
+  }
+
   async function refreshSettings() {
     app.settings = await api.settings();
-    app.keySet = cfg?.status.find((s) => s.feature === "translation")?.ready ?? false;
+    const c = await api.apiConfig();
+    cfg = c;
+    app.keySet = c.status.find((s) => s.feature === "translation")?.ready ?? false;
+  }
+
+  async function setEngine(engine: string) {
+    try {
+      await app.update({ TranslationEngine: engine === "Local" ? "Local" : "Api" });
+      await refreshSettings();
+    } catch (e) {
+      app.fail(e);
+    }
+  }
+
+  async function downloadLocalModel() {
+    mtDownloading = true;
+    mtProgress = null;
+    mtError = "";
+    try {
+      await api.downloadModel(LOCAL_MT);
+      await refreshModel();
+      await refreshSettings();
+    } catch (e) {
+      const text = errorText(e);
+      if (!text.toLowerCase().includes("cancel")) mtError = t("Models.Error", text);
+    } finally {
+      mtDownloading = false;
+      mtProgress = null;
+    }
   }
 
   function preset(id: string): PresetView | undefined {
@@ -381,6 +433,37 @@
   <p class="muted">{t("Common.Loading")}</p>
 {:else}
   <section class="card form">
+    <div class="head">
+      <h2>{t("Api.Feature.translation")}</h2>
+    </div>
+    <label class="field">
+      <span>{t("Api.TranslationEngine")}</span>
+      <select value={localEngine ? "Local" : "Api"} onchange={(e) => setEngine((e.currentTarget as HTMLSelectElement).value)}>
+        <option value="Api">{t("Api.TranslationEngine.Api")}</option>
+        <option value="Local">{t("Api.TranslationEngine.Local")}</option>
+      </select>
+      <span>{t("Api.TranslationEngine.Hint")}</span>
+    </label>
+    {#if localEngine}
+      <div class="row">
+        <span>{t("Api.LocalModel")}: {mtModel ? t(mtModel.nameKey) : t("Models.M2m100")}</span>
+        <span class="chip {mtModel?.installed ? 'ok' : 'warn'}">{mtModel?.installed ? t("Models.Installed") : t("Models.Missing")}</span>
+        {#if mtModel}<span class="small muted">{bytes(mtModel.totalBytes)}</span>{/if}
+        <span class="spacer"></span>
+        {#if mtDownloading}
+          <button onclick={() => api.cancelDownload()}>{t("Models.Cancel")}</button>
+        {:else if !mtModel?.installed || mtModel.updateAvailable}
+          <button class="primary" onclick={downloadLocalModel}>{mtError ? t("Models.Retry") : mtModel?.updateAvailable ? t("Models.Update") : t("Models.Download")}</button>
+        {/if}
+      </div>
+      {#if mtDownloading && mtProgress}
+        <span class="small muted">{bytes(mtProgress.completedBytes)}{mtProgress.totalBytes ? ` / ${bytes(mtProgress.totalBytes)}` : ""}</span>
+      {/if}
+      {#if mtError}<span class="small bad">{mtError}</span>{/if}
+    {/if}
+  </section>
+
+  <section class="card form">
     <p class="small muted">{t("Api.Intro")}</p>
 
     <div class="head">
@@ -530,9 +613,14 @@
             <strong>{t(`Api.Feature.${f}`)}</strong>
             <span class="chip {ready ? 'ok' : 'warn'}">{ready ? t("Api.Ready") : t("Api.NotReady")}</span>
             <span class="spacer"></span>
-            <button onclick={() => applyPreset(f)} disabled={!fp}>{t("Api.UsePreset")}</button>
+            {#if f !== "translation" || !localEngine}
+              <button onclick={() => applyPreset(f)} disabled={!fp}>{t("Api.UsePreset")}</button>
+            {/if}
             <button onclick={() => testFeature(f)} disabled={busy}>{t("Api.Test")}</button>
           </div>
+          {#if f === "translation" && localEngine}
+            <span class="small muted">{t("Api.TranslationEngine.Hint")}</span>
+          {:else}
           <div class="grid3">
             <label class="field">
               <span>{t("Api.Provider")}</span>
@@ -596,6 +684,7 @@
           {#if f === "asr" && proto === "azure-short-audio" && (app.settings?.RecognitionLanguage ?? "auto") === "auto"}<span class="small warnc">{t("Api.AzureShortAudioAuto")}</span>{/if}
           {#if streaming}<span class="small muted">{t("Api.AsrStreamingHint", methods?.segment.model ?? "")}</span>{/if}
           {#if f === "asr" && !supportsHints(proto)}<span class="small muted">{t("Api.HintsUnsupported")}</span>{/if}
+          {/if}
           {#if f === "translation"}<span class="small muted">{t("Api.TranslationTarget", langName(uiTarget(app.settings?.UiLanguage ?? "zh-CN")))}</span>{/if}
           {#if f === "speech-translation" && proto === "pipeline"}<span class="small muted">{t("Api.VoicePipelineHint")}</span>{/if}
           {#if f === "speech-translation" && proto === "qwen-livetranslate"}<span class="small muted">{t("Api.VoiceLiveHint")}</span>{/if}

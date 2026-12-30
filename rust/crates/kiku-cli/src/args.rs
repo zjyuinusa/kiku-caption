@@ -226,7 +226,7 @@ pub enum Command {
     },
     /// 翻译一句文本。走与桌面版相同的 Prompt（`prompt_version_for`）。
     Translate {
-        /// 要翻译的文本。
+        /// 要翻译的文本。`--engine local` 时也可以是文本文件路径，或 `-` 表示标准输入（按行翻译）。
         #[arg(allow_hyphen_values = true)]
         text: String,
         /// 来源语言。默认 ja；`--use-app-settings` 且未指定时用设置里的识别语言（`auto` 仍回落到 ja）。
@@ -235,6 +235,9 @@ pub enum Command {
         /// 目标语言。默认 zh；`--use-app-settings` 且未指定时跟随界面语言。
         #[arg(long)]
         to: Option<String>,
+        /// `api`（默认，云端）或 `local`（本机 M2M100）。本地模式按行翻译并打印每行耗时。
+        #[arg(long, default_value = "api")]
+        engine: String,
         /// 术语表：逗号分隔的正确拼写（如 `--glossary "Kirin,Milvus"`），可重复给出。
         /// 省略时没有术语表，Prompt 与没有词典的桌面版一致。
         #[arg(long, value_delimiter = ',')]
@@ -488,12 +491,14 @@ mod tests {
             "--hint",
             "ミルバス=Milvus",
         ]);
-        assert!(matches!(cli.command, Command::Translate { text, from, to, glossary, hint }
+        assert!(matches!(cli.command, Command::Translate { text, from, to, engine, glossary, hint }
             if text == "こんにちは" && from.as_deref() == Some("ja") && to.as_deref() == Some("zh")
-                && glossary == ["Kirin", "Milvus", "EKS"] && hint == ["ミルバス=Milvus"]));
+                && engine == "api" && glossary == ["Kirin", "Milvus", "EKS"] && hint == ["ミルバス=Milvus"]));
         // Without the flags there is no glossary: the prompt stays the versioned one.
         let cli = parse(&["kiku-cli", "translate", "こんにちは"]);
-        assert!(matches!(cli.command, Command::Translate { glossary, hint, .. } if glossary.is_empty() && hint.is_empty()));
+        assert!(matches!(cli.command, Command::Translate { glossary, hint, engine, .. } if glossary.is_empty() && hint.is_empty() && engine == "api"));
+        let cli = parse(&["kiku-cli", "translate", "lines.txt", "--engine", "local", "--from", "ja", "--to", "zh"]);
+        assert!(matches!(cli.command, Command::Translate { text, engine, .. } if text == "lines.txt" && engine == "local"));
 
         let cli = parse(&["kiku-cli", "extract", "a.docx", "b.pptx", "--json"]);
         assert!(matches!(cli.command, Command::Extract { files, text_only, json }

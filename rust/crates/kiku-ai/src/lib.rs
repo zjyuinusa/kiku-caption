@@ -5,6 +5,7 @@
 pub mod azure;
 pub mod chat;
 pub mod glossary;
+pub mod local;
 pub mod materials;
 pub mod multipart;
 pub mod minutes;
@@ -21,4 +22,5 @@ pub use realtime_asr::{test_realtime_asr, RealtimeAsr, RealtimeAsrTestReport};
 pub use tts::{test_tts, SynthesizedAudio, TtsClient};
 pub use transcription::{error_code, test_asr_api, ApiSegmentTranscriber, AsrTestReport};
 pub use glossary::Glossary;
+pub use local::{LocalEngine, LocalTranslator, RoutingTranslator};
 pub use translation::{prompt_version_for, GlossaryProvider, TranslationOutcome, TranslationQueue, TranslationRequest, Translator};

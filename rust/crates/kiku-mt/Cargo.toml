@@ -1,0 +1,20 @@
+[package]
+name = "kiku-mt"
+description = "Local M2M100 translation through ONNX Runtime (ort, loaded at run time) and a Hugging Face tokenizer.json."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+kiku-core = { path = "../kiku-core" }
+kiku-ctc = { path = "../kiku-ctc" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tokenizers = { version = "0.21", default-features = false, features = ["fancy-regex"] }
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-24"] }
+
+[dev-dependencies]
+tempfile.workspace = true

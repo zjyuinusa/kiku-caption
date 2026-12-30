@@ -16,7 +16,7 @@ mod usage;
 
 pub use catalog::{
     model_directory, ComponentArchive, ComponentFile, ComponentKind, LocalModelType, ModelCatalog, ModelCatalogEntry, NEMOTRON_EN, NEMOTRON_JA,
-    PARAKEET_EN, PARAKEET_JA, SILERO_VAD, SPEAKER_CAMPPLUS, XASR_ZH, XASR_ZH_STREAMING,
+    M2M100_418M, PARAKEET_EN, PARAKEET_JA, SILERO_VAD, SPEAKER_CAMPPLUS, XASR_ZH, XASR_ZH_STREAMING,
 };
 pub use cpu::{CpuFacts, STRONG_CPU_CORES, VNNI_CPU_CORES};
 pub use coordinator::{InstallError, ModelDownloadCoordinator, ModelDownloadOptions, ModelInstallStatus, VerificationLevel};

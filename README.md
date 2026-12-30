@@ -4,7 +4,7 @@
 
 KikuCaption 是一款面向 Windows 11 的本地会议录制与实时字幕工具，主要用于 Microsoft Teams、线上培训、技术说明会和本地媒体回放。
 
-它可以同时录制屏幕、系统声音和麦克风。实时字幕有两种模式：本机模型（sherpa-onnx，默认；每种语言可选离线模型——省 CPU、更准，约每秒刷新——或流式模型——边说边出字，需要较强的 CPU），或把语音片段发给公司提供的多模态 LLM API。翻译和会议要点仍走 OpenAI 兼容 API。
+它可以同时录制屏幕、系统声音和麦克风。实时字幕有两种模式：本机模型（sherpa-onnx，默认；每种语言可选离线模型——省 CPU、更准，约每秒刷新——或流式模型——边说边出字，需要较强的 CPU——或 TinyASR 轻量模型——约 40 MB INT4 Zipformer，低端机也能跑），或把语音片段发给公司提供的多模态 LLM API。翻译和会议要点仍走 OpenAI 兼容 API。
 
 > 程序使用 Rust（Tauri 2 + Svelte）实现，源码位于 `rust/`，主程序约 11 MB、发布包 zip 约 19 MB。
 > 旧版本留下的设置、API Key、词典、会议数据库与会议文件可直接沿用。开发说明见 [`docs/Rust.md`](docs/Rust.md)。
@@ -13,7 +13,7 @@ KikuCaption 是一款面向 Windows 11 的本地会议录制与实时字幕工�
 
 - 录制整个屏幕或指定窗口，保存为 MP4。
 - 同时采集系统声音和麦克风；自己的发言也可进入录音与实时字幕。
-- 本地模式在本机做实时识别，音频不会离开这台电脑。每种语言有离线和流式两个模型，在「环境」页按语言选用（默认离线：日语 Parakeet CTC、英语 Parakeet v3、中文 X-ASR；流式：日语 / 英语 Nemotron、中文 X-ASR 流式）。API 模式先在本机切分语音，再把每一段发给已配置的多模态模型。
+- 本地模式在本机做实时识别，音频不会离开这台电脑。每种语言有三个可选模型，在「环境」页按语言选用：标准（默认离线：日语 Parakeet CTC、英语 Parakeet v3、中文 X-ASR）、低延迟（流式：日语 / 英语 Nemotron 560 ms、中文 X-ASR 流式 160 ms）、轻量（TinyASR INT4 Zipformer，`ja.tzf` / `en-ru-uk.tzf` / `zh.tzf`，约 35–45 MB，低端机也能跑）。API 模式先在本机切分语音，再把每一段发给已配置的多模态模型。
 - 显示渐进式字幕、置顶字幕浮窗和从第一条到最后一条的完整会议时间线。
 - 将最终字幕实时保存到 SQLite，并导出 JSON、TXT 和 SRT；程序异常退出后可恢复。
 - 可选调用公司 OpenAI 兼容 API，把最终字幕翻译成当前界面语言。与界面语言相同的句子不翻译。
@@ -32,7 +32,7 @@ KikuCaption 是一款面向 Windows 11 的本地会议录制与实时字幕工�
 - 使用系统自带的 Microsoft Edge WebView2 Runtime（Windows 11 已内置），无需另装运行时
 - 不需要安装 Python。sherpa-onnx 运行库在 `tools\sherpa-onnx`（`sherpa-onnx-c-api.dll` 与 `onnxruntime.dll`，约 22 MB）
 - 无独立显卡也可以运行；识别使用 CPU
-- 本地模型：所选语言的离线或流式模型（约 170–680 MB，日语默认 Parakeet CTC 约 625 MB），在「环境」页下载和选用。CPU 有 8 个以上物理核心（或带 VNNI 指令）时「环境」页会推荐流式模型，但不会自动切换
+- 本地模型：所选语言的标准（离线）、低延迟（流式）或轻量（TinyASR）模型（TinyASR 约 35–45 MB，其他约 170–680 MB，日语默认 Parakeet CTC 约 625 MB），在「环境」页下载和选用。CPU 有 8 个以上物理核心（或带 VNNI 指令）时「环境」页会推荐低延迟模型；CPU 弱时建议选轻量，TinyASR 固定 2 线程。都不会自动切换
 - API 模式另需 Silero VAD（约 0.6 MB）。说话人标签另需 3D-Speaker CAM++（约 27 MB）。这两项也可在「环境」页下载
 
 本地模型在开始识别时加载，加载后会多占用内存；退出会议后释放。没有单独的后台预热开关。
@@ -62,7 +62,7 @@ models\sherpa\
 └─ speaker\3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx
 ```
 
-本地日语模式需要选中的模型的文件：离线 Parakeet 是 `model.int8.onnx` 与 `tokens.txt`，流式 Nemotron 是 `encoder/decoder/joiner.int8.onnx` 与 `tokens.txt`（英语 `parakeet-tdt-0.6b-v3-int8\`、`nemotron-speech-streaming-en-0.6b-560ms-int8\`，中文 `x-asr-zh-en-punct-int8\`、`x-asr-160ms-streaming-zh-en-punct-int8\`）。旧版本下载的模型目录不变，可以直接用。新版本换了某个模型的文件时，「环境」页对已安装的它显示「有更新」，点「更新」下载并校验通过后才替换旧文件。API 模式需要 `silero_vad.onnx`。说话人标签需要 CAM++ 模型；缺少时字幕仍可用，只是没有 S1、S2。
+本地日语模式需要选中的模型的文件：离线 Parakeet 是 `model.int8.onnx` 与 `tokens.txt`，流式 Nemotron 是 `encoder/decoder/joiner.int8.onnx` 与 `tokens.txt`，TinyASR 是 `tinyasr-ja\ja.tzf` 单文件（英语 `parakeet-tdt-0.6b-v3-int8\`、`nemotron-speech-streaming-en-0.6b-560ms-int8\`、`tinyasr-en-ru-uk\en-ru-uk.tzf`，中文 `x-asr-zh-en-punct-int8\`、`x-asr-160ms-streaming-zh-en-punct-int8\`、`tinyasr-zh\zh.tzf`）。`.tzf` 模型以 `.tzf.gz` 下载并在本地按 SHA-256 校验后解压。旧版本下载的模型目录不变，可以直接用。新版本换了某个模型的文件时，「环境」页对已安装的它显示「有更新」，点「更新」下载并校验通过后才替换旧文件。API 模式需要 `silero_vad.onnx`。说话人标签需要 CAM++ 模型；缺少时字幕仍可用，只是没有 S1、S2。
 
 无法访问下载源时，可在 `appsettings.json` 的 `ModelDownload:BaseUrl` 指向内部镜像（文件仍需通过固定的 SHA-256 校验），或按「环境」页给出的文件名手动放入上述目录。运行库不在这个目录，而在 `tools\sherpa-onnx`。
 

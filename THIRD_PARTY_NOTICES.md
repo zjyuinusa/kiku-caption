@@ -19,6 +19,8 @@ KikuCaption 使用以下第三方组件。各组件版权归其作者所有，�
 | bzip2 / libbz2-rs-sys（纯 Rust 的 bzip2 解压） | 0.6.1 / 0.2.8 | MIT OR Apache-2.0 / bzip2-1.0.6 |
 | ort / ort-sys（日语离线 CTC 的热词识别，`load-dynamic`，运行时加载随包的 `onnxruntime.dll`，不另带运行库） | 2.0.0-rc.15 | MIT OR Apache-2.0 |
 | realfft / rustfft（日语离线 CTC 热词识别的 fbank 前端） | 3.5.1 / 6.4.1 | MIT / MIT OR Apache-2.0 |
+| tinyasr（`dkaraush/tinyasr`，INT4 Zipformer 轻量本地识别；运行时读取 `.tzf` 模型文件） | git `c2e03f2` | Apache-2.0 |
+| flate2（下载 `.tzf.gz` 模型后在本地解压；miniz_oxide 纯 Rust 后端） | 1 | MIT OR Apache-2.0 |
 | Svelte（前端，编译后嵌入 exe） | 5.60.2 | MIT |
 | @tauri-apps/api | 2.13.0 | MIT OR Apache-2.0 |
 | zip（下载后解压 VB-CABLE 安装包；不随包携带驱动） | 2.6.1 | MIT |
@@ -78,10 +80,14 @@ VB-CABLE（VB-Audio Virtual Cable）是 VB-Audio 的捐赠软件（donationware�
 | Nemotron 3.5 ASR streaming 0.6B 560 ms int8（`nvidia/nemotron-3.5-asr-streaming-0.6b`，k2-fsa 导出的 `encoder/decoder/joiner.int8.onnx`、`tokens.txt`，Hugging Face `csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11`；本地日语字幕，流式） | OpenMDW-1.1 | Hugging Face 模型卡 `license_name: openmdw-1.1`（openmdw.ai/license/1-1） |
 | Nemotron Speech Streaming EN 0.6B 560 ms int8（`nvidia/nemotron-speech-streaming-en-0.6b`，k2-fsa 导出的 `encoder/decoder/joiner.int8.onnx`、`tokens.txt`，Hugging Face `csukuangfj2/sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25`；本地英语字幕，流式） | NVIDIA Open Model License | Hugging Face 模型卡 `license_name: nvidia-open-model-license` |
 | X-ASR zh-en streaming 160 ms Zipformer transducer（带标点）int8（`GilgameshWind/X-ASR-zh-en`，上海交通大学 / 上海创智学院等；k2-fsa 导出，GitHub release `asr-models/sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2`；本地中文字幕，流式） | Apache-2.0 | Hugging Face 模型卡 `license: apache-2.0`，github.com/Gilgamesh-J/X-ASR `LICENSE` |
+| TinyASR 日语（`ja.tzf`，INT4 Zipformer transducer；`dkaraush/tinyasr` 从 Hugging Face `dkaraush/tinyasr` 导出；本地日语字幕，离线，轻量可选） | Apache-2.0 | Hugging Face 模型卡 `license: apache-2.0`，github.com/dkaraush/tinyasr `LICENSE` |
+| TinyASR 英语 / 俄语 / 乌克兰语（`en-ru-uk.tzf`，INT4 Zipformer transducer；`dkaraush/tinyasr`，Hugging Face `dkaraush/tinyasr`；本地英语字幕，离线，轻量可选） | Apache-2.0 | 同上 |
+| TinyASR 中文（`zh.tzf`，INT4 Zipformer transducer；`dkaraush/tinyasr`，Hugging Face `dkaraush/tinyasr`；本地中文字幕，离线，轻量可选） | Apache-2.0 | 同上 |
+| TinyASR 训练数据：YODAS、YODAS2（español-108k、中文 cmn 等，Espnet） | CC BY 3.0 | Hugging Face `dkaraush/tinyasr` 模型卡 Training Data |
 | Silero VAD（`silero_vad.onnx`） | MIT | github.com/snakers4/silero-vad `LICENSE` |
 | 3D-Speaker CAM++（`3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx`） | Apache-2.0 | github.com/modelscope/3D-Speaker `LICENSE` |
 
-下载后按固定的 SHA-256 与文件大小校验（见 [`docs/UserGuide.md`](docs/UserGuide.md)）。每种本地识别语言只需要下载自己选用的那一个模型（离线或流式）。Parakeet 权重（日语、英语）使用须遵守 CC-BY-4.0：保留署名 “NVIDIA, Parakeet”，注明许可并标明是否修改。Nemotron 3.5 ASR 按 OpenMDW-1.1 使用；Nemotron Speech Streaming EN 按 NVIDIA Open Model License 使用，再分发时附带该许可并保留声明 “Licensed by NVIDIA Corporation under the NVIDIA Open Model License”。int8 量化与 ONNX 导出由 k2-fsa 完成，KikuCaption 未改动权重。X-ASR（离线与流式）按 Apache-2.0 使用，再分发时附带 Apache-2.0 许可文本与原有声明。
+下载后按固定的 SHA-256 与文件大小校验（见 [`docs/UserGuide.md`](docs/UserGuide.md)）。每种本地识别语言只需要下载自己选用的那一个模型（离线、流式、TinyASR 轻量三选一）。Parakeet 权重（日语、英语）使用须遵守 CC-BY-4.0：保留署名 “NVIDIA, Parakeet”，注明许可并标明是否修改。Nemotron 3.5 ASR 按 OpenMDW-1.1 使用；Nemotron Speech Streaming EN 按 NVIDIA Open Model License 使用，再分发时附带该许可并保留声明 “Licensed by NVIDIA Corporation under the NVIDIA Open Model License”。int8 量化与 ONNX 导出由 k2-fsa 完成，KikuCaption 未改动权重。X-ASR（离线与流式）按 Apache-2.0 使用，再分发时附带 Apache-2.0 许可文本与原有声明。TinyASR（INT4 Zipformer，`dkaraush/tinyasr`）按 Apache-2.0 使用；再分发时附带 Apache-2.0 许可文本，并在说明中注明训练数据 YODAS / YODAS2 按 CC BY 3.0 许可（Espnet，含 `cmn`、`ja`、`es-108k` 等分片），保留对数据集作者的署名。
 
 ## FFmpeg 与分发义务（务必阅读）
 

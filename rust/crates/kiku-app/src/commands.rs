@@ -164,7 +164,8 @@ pub(crate) async fn environment(state: State<'_, AppState>) -> Res<EnvironmentVi
         asr_api_ready: asr.ready(),
     };
     tokio::task::spawn_blocking(move || {
-        let checks = check_environment(&facts, true);
+        let mut checks = check_environment(&facts, true);
+        crate::market::soften_missing_model(&mut checks);
         let overall = format!("{:?}", overall_status(&checks));
         EnvironmentView { checks, overall }
     })
@@ -736,8 +737,10 @@ pub(crate) async fn recognize_wav(
     state: State<'_, AppState>,
     path: String,
     language: String,
+    caption_mode: Option<String>,
 ) -> Res<Vec<crate::audio_tools::RecognizedLine>> {
-    crate::audio_tools::recognize(&state, &path, &language).await
+    let mode = caption_mode.as_deref().map(kiku_core::CaptionMode::parse_or_default);
+    crate::audio_tools::recognize(&state, &path, &language, mode).await
 }
 
 #[cfg(test)]

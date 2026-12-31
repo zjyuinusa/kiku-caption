@@ -266,7 +266,8 @@ impl AppState {
             downloader,
             usage.clone(),
             ModelDownloadOptions { enabled: config.model_download.enabled, max_redirects: config.model_download.max_redirects },
-        );
+        )
+        .with_market(Arc::new(kiku_components::ModelMarket::open(&data)));
 
         let state = Self {
             base: base.to_path_buf(),
@@ -444,8 +445,12 @@ impl AppState {
 
     /// File transcription for the current mode: VAD plus the local model or the ASR API, and speakers
     /// when the setting is on and the speaker model is installed.
-    pub(crate) async fn prepare_file_job(&self, language: &str) -> Result<FileJob, String> {
+    pub(crate) async fn prepare_file_job(&self, language: &str, mode: Option<CaptionMode>) -> Result<FileJob, String> {
         let mut settings = self.settings();
+        // The audio page names the mode the user picked for this file.
+        if let Some(mode) = mode {
+            settings.caption_mode = mode;
+        }
         // The audio page picks the language per file; in local mode that picks the model too.
         if kiku_core::LOCAL_LANGUAGES.contains(&kiku_core::language_tag(language).as_str()) {
             settings.local_recognition_language = kiku_core::language_tag(language);

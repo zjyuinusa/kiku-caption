@@ -80,11 +80,20 @@ pub struct SpeechOptionsProvider {
     base: SpeechOptions,
     store: Option<Arc<DictionaryStore>>,
     meeting_terms: Vec<MeetingTerm>,
+    /// The local model cannot decode hotwords, so it is given none.
+    no_hotword_decoding: bool,
 }
 
 impl SpeechOptionsProvider {
     pub fn new(base: SpeechOptions) -> Self {
-        Self { base, store: None, meeting_terms: Vec::new() }
+        Self { base, store: None, meeting_terms: Vec::new(), no_hotword_decoding: false }
+    }
+
+    /// Whether the local model decodes hotwords. Without it the terms are left out, so a warm
+    /// model stays reusable whether or not the dictionary has terms.
+    pub fn with_hotword_decoding(mut self, supported: bool) -> Self {
+        self.no_hotword_decoding = !supported;
+        self
     }
 
     pub fn with_dictionaries(mut self, store: Arc<DictionaryStore>) -> Self {
@@ -111,9 +120,9 @@ impl SpeechOptionsProvider {
             ..self.base.clone()
         };
         if let Some(store) = &self.store
-            && kiku_config::dictionary::is_supported_language(language)
+            && let Some(code) = kiku_core::local_language(language)
         {
-            let active = store.active_profile(language);
+            let active = store.active_profile(code);
             options.initial_prompt = active.initial_prompt.filter(|p| !p.trim().is_empty());
             options.hotwords = active.hotwords;
         }
@@ -121,6 +130,9 @@ impl SpeechOptionsProvider {
             // The active dictionary wins; duplicates and anything over the limits are dropped.
             let plan = merge(&options.hotwords, &self.meeting_terms);
             options.hotwords = plan.hotwords;
+        }
+        if self.no_hotword_decoding && options.mode == CaptionMode::LocalCtc {
+            options.hotwords.clear();
         }
         options
     }
@@ -149,6 +161,21 @@ mod tests {
         assert_eq!(ja, TranscribeContext { language: "ja".into(), prompt: Some("会議".into()), hotwords: vec!["施策".into()] });
         let zh = p.for_language("zh");
         assert_eq!((zh.initial_prompt, zh.hotwords.len()), (None, 0));
+    }
+
+    #[test]
+    fn models_without_hotword_decoding_get_no_terms() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut seeds = std::collections::BTreeMap::new();
+        seeds.insert("fr".to_string(), kiku_config::SpeechContext { initial_prompt: None, hotwords: vec!["Kubernetes".into()] });
+        let store = Arc::new(DictionaryStore::open(dir.path(), seeds).unwrap());
+        let p = SpeechOptionsProvider::new(SpeechOptions::default()).with_dictionaries(store);
+        assert_eq!(p.for_language("fr-FR").hotwords, ["Kubernetes"]);
+        let plain = p.clone().with_hotword_decoding(false);
+        let terms = vec![MeetingTerm { name: "Claude".into(), heard: Vec::new() }];
+        let with_terms = plain.clone().with_meeting_terms(terms).for_language("fr");
+        assert!(with_terms.hotwords.is_empty());
+        assert!(with_terms.equivalent(&plain.for_language("fr")));
     }
 
     #[test]

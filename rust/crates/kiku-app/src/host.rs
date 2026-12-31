@@ -51,7 +51,7 @@ pub struct Live {
 #[serde(rename_all = "camelCase")]
 pub struct StartOptions {
     pub recognition_language: Option<String>,
-    /// Local caption language (`ja` / `en` / `zh`).
+    /// Local caption language, one of [`kiku_core::LOCAL_LANGUAGES`].
     pub local_recognition_language: Option<String>,
     pub translation_enabled: Option<bool>,
     pub capture_type: Option<String>,
@@ -80,7 +80,8 @@ impl StartOptions {
             .as_ref()
             .filter(|v| !v.trim().is_empty())
         {
-            s.local_recognition_language = kiku_core::local_language(v).into();
+            // An unknown code is kept, so preflight refuses it.
+            s.local_recognition_language = kiku_core::stored_local_language(v);
         }
         if let Some(v) = self.translation_enabled {
             s.translation_enabled = v;
@@ -202,6 +203,7 @@ pub async fn start(
     let brought_up = bring_up(
         state,
         app,
+        settings,
         caps,
         &language,
         session_id,
@@ -244,9 +246,12 @@ pub async fn start(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn bring_up(
     state: &AppState,
     app: &AppHandle,
+    // The settings preflight checked: a later save must not change this meeting's engine.
+    settings: kiku_config::UserSettings,
     caps: SessionCapabilities,
     language: &str,
     session_id: Uuid,
@@ -254,7 +259,6 @@ async fn bring_up(
     recording_path: Option<PathBuf>,
     meeting_terms: &[kiku_core::materials::MeetingTerm],
 ) -> Result<Live, String> {
-    let settings = state.settings();
     let mut mixer = None;
     let mut captions = None;
     let mut recorder = None;
@@ -266,7 +270,7 @@ async fn bring_up(
     let started_at = std::time::Instant::now();
 
     if caps.speech_recognition_enabled {
-        speech_guard = Some(state.meeting_guard());
+        let guard = state.meeting_guard(&settings)?;
         let meeting_type = kiku_storage::meta::load_meeting_type(directory);
         let voices = Arc::new(crate::voice_memory::MeetingVoices::open(
             session_id,
@@ -280,7 +284,8 @@ async fn bring_up(
             Some((notify, rx)) => (Some(notify), Some(rx)),
             None => (None, None),
         };
-        let engine = state.caption_engine_with(meeting_terms, notify).await?;
+        let engine = state.caption_engine_with(&guard, meeting_terms, notify).await?;
+        speech_guard = Some(guard);
         // The model is loaded before capture starts: audio that arrives while it loads (seconds
         // on a slow CPU) would otherwise wait in, and overflow, the speech queue.
         let engine = engine.prepared(language).await.map_err(|e| e.to_string())?;
@@ -668,11 +673,12 @@ pub fn preflight(state: &AppState, settings: &kiku_config::UserSettings) -> Pref
     let writable = std::fs::create_dir_all(&root).is_ok();
     let asr = state.feature_status(settings, kiku_config::api::Feature::Asr);
     let translation = state.feature_status(settings, kiku_config::api::Feature::Translation);
-    evaluate_preflight(&PreflightInputs {
+    let local = crate::state::require_live_model(settings, state.coordinator.catalog());
+    let mut report = evaluate_preflight(&PreflightInputs {
         speech_recognition_requested: settings.enable_speech_recognition,
         caption_mode: settings.caption_mode,
         sherpa_runtime_ok: state.runtime_present(),
-        local_model_ok: state.model_installed(&state.local_model_id(settings)),
+        local_model_ok: local.is_ok(),
         vad_model_ok: state.model_installed(SILERO_VAD),
         asr_api_config_ok: asr.config_ok,
         asr_api_key_readable: asr.key_ok,
@@ -690,7 +696,21 @@ pub fn preflight(state: &AppState, settings: &kiku_config::UserSettings) -> Pref
         translation_enabled: settings.translation_enabled,
         translation_config_ok: translation.config_ok,
         dpapi_key_readable: translation.key_ok,
-    })
+    });
+    if let Err(reason) = local {
+        explain_missing_model(&mut report, reason);
+    }
+    report
+}
+
+fn explain_missing_model(report: &mut PreflightReport, reason: String) {
+    if let Some(check) = report
+        .checks
+        .iter_mut()
+        .find(|c| c.code == "LocalAsrModel" && c.severity == kiku_core::session::PreflightSeverity::Block)
+    {
+        check.detail = reason;
+    }
 }
 
 fn millis(value: Duration) -> u64 {
@@ -767,9 +787,22 @@ mod tests {
             ("en", "zh")
         );
         options(r#"{"localRecognitionLanguage":"ko"}"#).apply(&mut s);
-        assert_eq!(s.local_recognition_language, "ja");
+        assert_eq!(s.local_recognition_language, "ko");
+        options(r#"{"localRecognitionLanguage":"sw"}"#).apply(&mut s);
+        assert_eq!(s.local_recognition_language, "sw", "refused at preflight, never Japanese");
         assert!(s.record_system_audio);
         assert_eq!(s.microphone_device_id.as_deref(), Some("mic-1"));
+    }
+
+    #[test]
+    fn a_missing_local_model_blocks_the_start_with_its_reason() {
+        let mut report = evaluate_preflight(&PreflightInputs { sherpa_runtime_ok: true, vad_model_ok: true, ..Default::default() });
+        explain_missing_model(&mut report, crate::state::no_local_model(""));
+        assert!(report.has_blocking());
+        assert!(report.checks.iter().any(|c| c.code == "LocalAsrModel" && c.detail.contains("还没有选择")));
+        let mut quiet = evaluate_preflight(&PreflightInputs { speech_recognition_requested: false, ..Default::default() });
+        explain_missing_model(&mut quiet, "x".into());
+        assert!(quiet.checks.iter().all(|c| c.detail != "x"), "recording only needs no model");
     }
 
     #[test]

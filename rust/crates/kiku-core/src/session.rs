@@ -151,7 +151,7 @@ fn speech_checks(inputs: &PreflightInputs) -> Vec<PreflightCheck> {
                 "LocalAsrModel",
                 "本地识别模型",
                 inputs.local_model_ok,
-                "本地识别模型未下载（环境页可一键下载）",
+                "所选语言没有已下载的本地识别模型（请下载模型，或改选其他语言）",
                 needed,
             ));
             checks.push(required_or_skip(

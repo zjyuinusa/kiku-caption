@@ -602,8 +602,8 @@ fn snippet(body: &str, query_norm: &str) -> (String, String, String) {
     if orig_end > chars.len() {
         return (window(body), String::new(), String::new());
     }
-    let from = orig_start.saturating_sub(36);
-    let to = (orig_end + 80).min(chars.len());
+    let from = kiku_core::lang::cluster_prefix(&chars, orig_start.saturating_sub(36));
+    let to = kiku_core::lang::cluster_prefix(&chars, orig_end + 80).max(orig_end);
     let mut before: String = chars[from..orig_start].iter().collect();
     let matched: String = chars[orig_start..orig_end].iter().collect();
     let mut after: String = chars[orig_end..to].iter().collect();
@@ -617,7 +617,7 @@ fn snippet(body: &str, query_norm: &str) -> (String, String, String) {
 }
 
 fn window(body: &str) -> String {
-    let mut text: String = body.chars().take(80).collect();
+    let mut text = kiku_core::lang::truncate_chars(body, 80).to_string();
     if body.chars().nth(80).is_some() {
         text.push('…');
     }

@@ -1,5 +1,5 @@
-//! TinyASR integration. One catalog entry per language (`tinyasr-ja`, `tinyasr-en-ru-uk`,
-//! `tinyasr-zh`) is loaded through [`TinyasrRecognizer`], which implements
+//! TinyASR integration. One catalog entry per pack (`tinyasr-ja`, `tinyasr-fr-de`, ...) is
+//! loaded through [`TinyasrRecognizer`], which implements
 //! [`kiku_speech::OfflineTranscriber`] by running TinyASR's whole-recording full-context pass
 //! ([`tinyasr::Transcription`]) on each buffer the local pipeline hands it.
 //!
@@ -8,7 +8,7 @@
 //! * **Hotwords.** The dictionary's terms bias the full-context pass through
 //!   [`tinyasr::Transcription::set_context_phrases`]. Results are used as decoded (no rewrites).
 //! * **Language.** Picked once at load time; TinyASR models are either single-language or carry
-//!   a handful of related languages inside one file, and the catalog pins the one we recognize in.
+//!   a handful of related languages inside one file, and each decode names the one to recognize.
 //!
 //! The `Session`-based live integration (TinyASR's streaming Zipformer pass that emits partial
 //! and committed words with timestamps and end-of-turn probabilities) is a planned follow-up: it
@@ -38,9 +38,8 @@ pub struct TinyasrSpec {
     /// exist (`<lang>.tzf` and `silero_vad.onnx`), so this mirrors `kiku-sherpa`.
     pub paths: TinyasrPaths,
     pub num_threads: usize,
-    /// Recognition language code (`ja`, `en`, `zh`). It must be one of the languages the pinned
-    /// TinyASR file covers; in our catalog the one-language files are named after their only
-    /// code, and the `en-ru-uk` file carries English (we only ever ask for the English subtree).
+    /// Recognition language code (`ja`, `fr`, ...). It must be one of the languages the pinned
+    /// TinyASR file covers (`fr` or `de` for `fr-de.tzf`); loading fails otherwise.
     pub language: String,
     /// `Some`: bias the full-context pass with these phrases. `None`: no biasing.
     pub hotwords: Option<Vec<String>>,
@@ -77,6 +76,9 @@ impl TinyasrRecognizer {
         if spec.num_threads > 1 {
             models.set_threads(spec.num_threads);
         }
+        // Every decode names its language; check now that the pack has it.
+        tinyasr::Transcription::new(&models, &spec.language, tinyasr::DEFAULT_BEAM)
+            .map_err(|e| SpeechError::new("unsupported_language", format!("TinyASR 语言初始化失败：{e}")))?;
         let hotword_score = spec.hotword_score.unwrap_or(DEFAULT_HOTWORD_SCORE);
         Ok(Self {
             models: Arc::new(models),
@@ -126,18 +128,20 @@ impl OfflineTranscriber for TinyasrRecognizer {
     }
 }
 
+/// The `.tzf` model in a TinyASR install directory, which holds exactly one.
+pub fn find_tzf(dir: &Path) -> Option<PathBuf> {
+    let mut found = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("tzf")));
+    let first = found.next()?;
+    found.next().is_none().then_some(first)
+}
+
 /// Resolves the catalog files a TinyASR entry needs from an install directory.
-pub fn paths_from_dir(dir: &Path, language: &str) -> TinyasrPaths {
-    let tzf_name = match language {
-        "ja" => "ja.tzf",
-        "zh" => "zh.tzf",
-        "en" => "en-ru-uk.tzf",
-        other => {
-            tracing::warn!(lang = %other, "unknown TinyASR language, falling back to ja.tzf");
-            "ja.tzf"
-        }
-    };
-    TinyasrPaths { tzf: dir.join(tzf_name), vad: dir.join("silero_vad.onnx") }
+pub fn paths_from_dir(dir: &Path) -> Option<TinyasrPaths> {
+    Some(TinyasrPaths { tzf: find_tzf(dir)?, vad: dir.join("silero_vad.onnx") })
 }
 
 #[cfg(test)]
@@ -145,13 +149,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn language_to_file_name() {
-        let dir = Path::new("M").join("tinyasr-en-ru-uk");
-        assert_eq!(paths_from_dir(&dir, "en").tzf.file_name().unwrap(), "en-ru-uk.tzf");
-        assert_eq!(paths_from_dir(&dir, "ja").tzf.file_name().unwrap(), "ja.tzf");
-        assert_eq!(paths_from_dir(&dir, "zh").tzf.file_name().unwrap(), "zh.tzf");
-        // The VAD name is always the same catalog file.
-        assert_eq!(paths_from_dir(&dir, "en").vad.file_name().unwrap(), "silero_vad.onnx");
+    fn the_pack_file_is_found_in_its_directory() {
+        let dir = std::env::temp_dir().join(format!("kiku-tinyasr-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("fr-de.tzf.gz"), b"x").unwrap();
+        assert!(paths_from_dir(&dir).is_none());
+        std::fs::write(dir.join("fr-de.tzf"), b"x").unwrap();
+        let paths = paths_from_dir(&dir).unwrap();
+        assert_eq!(paths.tzf, dir.join("fr-de.tzf"));
+        assert_eq!(paths.vad, dir.join("silero_vad.onnx"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

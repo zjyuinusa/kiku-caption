@@ -15,9 +15,10 @@ pub struct LocalModelSpec<'a> {
     /// The model's `bpe.vocab`, when the catalog lists one.
     pub bpe_vocab: Option<PathBuf>,
     pub num_threads: usize,
-    /// Recognition language (`ja`, `en-US`, ...): a streaming multilingual model is told it.
+    /// Recognition language (`ja`, `en-US`, ...): a multilingual model that takes one is told it.
     pub language: &'a str,
-    /// `Some`: decode with these hotwords. `None`: greedy, no hotword decoding.
+    /// `Some`: decode with these hotwords. `None`: greedy, no hotword decoding. Ignored by models
+    /// that cannot decode hotwords.
     pub hotwords: Option<&'a [String]>,
     /// Boost per hotword token; `None` keeps the decoder's default.
     pub hotword_score: Option<f32>,
@@ -37,6 +38,10 @@ pub enum LocalDecoder {
     /// TinyASR (INT4 Zipformer, `kiku-tinyasr`): full-context pass; `hotwords` means
     /// `set_context_phrases` is applied before each decode.
     TinyAsr { hotwords: bool },
+    /// Whisper, greedy.
+    Whisper,
+    /// SenseVoice, greedy.
+    SenseVoice,
 }
 
 pub struct LocalRecognizer {
@@ -77,7 +82,20 @@ pub fn build_local_recognizer(rt: &Arc<SherpaRuntime>, spec: &LocalModelSpec) ->
             hotword_score: cfg.hotword_score,
         });
     }
-    let mut cfg = OfflineModelConfig::new(offline_model(spec.model_type, file)?, file("tokens.txt")?, threads);
+    let mut cfg = OfflineModelConfig::new(offline_model(spec.model_type, file, spec.language)?, file("tokens.txt")?, threads);
+    let greedy = match spec.model_type {
+        LocalModelType::Whisper => Some(LocalDecoder::Whisper),
+        LocalModelType::SenseVoice => Some(LocalDecoder::SenseVoice),
+        _ => None,
+    };
+    if let Some(decoder) = greedy {
+        return Ok(LocalRecognizer {
+            transcriber: Arc::new(OfflineRecognizer::new(rt, &cfg)?),
+            decoder,
+            sequences: 0,
+            hotword_score: cfg.hotword_score,
+        });
+    }
     cfg.hotwords = spec.hotwords.is_some();
     cfg.bpe_vocab = spec.bpe_vocab.clone();
     if let Some(score) = spec.hotword_score {
@@ -134,9 +152,33 @@ pub fn online_model(
     Ok(cfg)
 }
 
-/// The sherpa-onnx files of a whole-buffer transducer model, by catalog file name.
-pub fn offline_model(model_type: LocalModelType, file: &dyn Fn(&str) -> Result<PathBuf, SpeechError>) -> Result<OfflineModel, SpeechError> {
+/// The languages SenseVoice small knows.
+pub(crate) const SENSEVOICE_LANGUAGES: [&str; 5] = ["zh", "en", "ja", "ko", "yue"];
+
+/// The code a Whisper or SenseVoice recognizer is given for a caption language. Both use the
+/// caption codes themselves; whether one Whisper size knows `yue` is checked against the model.
+pub fn recognizer_language(model_type: LocalModelType, language: &str) -> Result<&'static str, SpeechError> {
+    kiku_core::local_language(language)
+        .filter(|l| model_type != LocalModelType::SenseVoice || SENSEVOICE_LANGUAGES.contains(l))
+        .ok_or_else(|| SpeechError::new("unsupported_language", format!("这个模型不支持识别语言：{language}")))
+}
+
+/// The sherpa-onnx files of a whole-buffer model, by catalog file name.
+pub fn offline_model(
+    model_type: LocalModelType,
+    file: &dyn Fn(&str) -> Result<PathBuf, SpeechError>,
+    language: &str,
+) -> Result<OfflineModel, SpeechError> {
     Ok(match model_type {
+        LocalModelType::Whisper => OfflineModel::Whisper {
+            language: recognizer_language(model_type, language)?.into(),
+            encoder: file("encoder.int8.onnx")?,
+            decoder: file("decoder.int8.onnx")?,
+        },
+        LocalModelType::SenseVoice => OfflineModel::SenseVoice {
+            language: recognizer_language(model_type, language)?.into(),
+            model: file("model.int8.onnx")?,
+        },
         LocalModelType::NemoTransducer => OfflineModel::NemoTransducer {
             encoder: file("encoder.int8.onnx")?,
             decoder: file("decoder.int8.onnx")?,
@@ -170,12 +212,33 @@ mod tests {
     #[test]
     fn transducer_files_follow_the_catalog_names() {
         let file = |name: &str| Ok(Path::new("M").join(name));
-        let OfflineModel::Transducer { encoder, decoder, joiner } = offline_model(LocalModelType::Transducer, &file).unwrap() else {
+        let OfflineModel::Transducer { encoder, decoder, joiner } = offline_model(LocalModelType::Transducer, &file, "en").unwrap() else {
             panic!("transducer");
         };
         assert_eq!([encoder, decoder, joiner], ["encoder.int8.onnx", "decoder.onnx", "joiner.int8.onnx"].map(|n| Path::new("M").join(n)));
-        assert!(offline_model(LocalModelType::StreamingTransducer, &file).is_err());
-        assert!(offline_model(LocalModelType::NemoCtc, &file).is_err());
+        assert!(offline_model(LocalModelType::StreamingTransducer, &file, "en").is_err());
+        assert!(offline_model(LocalModelType::NemoCtc, &file, "en").is_err());
+    }
+
+    #[test]
+    fn whisper_and_sensevoice_map_the_caption_language() {
+        let file = |name: &str| Ok(Path::new("M").join(name));
+        assert_eq!(
+            offline_model(LocalModelType::Whisper, &file, "zh-CN").unwrap(),
+            OfflineModel::Whisper { encoder: "M/encoder.int8.onnx".into(), decoder: "M/decoder.int8.onnx".into(), language: "zh".into() }
+        );
+        assert_eq!(
+            offline_model(LocalModelType::SenseVoice, &file, "ja-JP").unwrap(),
+            OfflineModel::SenseVoice { model: "M/model.int8.onnx".into(), language: "ja".into() }
+        );
+        for code in kiku_core::LOCAL_LANGUAGES {
+            assert_eq!(recognizer_language(LocalModelType::Whisper, code).unwrap(), code);
+            assert_eq!(recognizer_language(LocalModelType::SenseVoice, code).is_ok(), ["zh", "en", "ja", "ko", "yue"].contains(&code));
+            let nemotron = online_model(LocalModelType::NemoStreamingTransducer, &file, code, 2).unwrap();
+            assert_eq!(nemotron.language.as_deref(), Some(code));
+        }
+        assert!(recognizer_language(LocalModelType::Whisper, "auto").is_err());
+        assert!(recognizer_language(LocalModelType::Whisper, "").is_err());
     }
 
     #[test]

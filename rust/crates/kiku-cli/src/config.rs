@@ -540,8 +540,8 @@ pub(crate) fn load_app_snapshot_from(
         ui_language: settings.ui_language,
         summary_output_language: settings
             .summary_output_language
-            .map(|l| l.trim().to_string())
-            .filter(|l| matches!(l.as_str(), "zh" | "ja" | "en")),
+            .and_then(|l| kiku_core::local_language(&l))
+            .map(String::from),
         features,
         asr_stream,
     })

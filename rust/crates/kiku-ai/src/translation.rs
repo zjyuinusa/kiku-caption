@@ -68,10 +68,14 @@ pub fn build_system_prompt(version: i32, source: &str, target: &str, glossary: &
 }
 
 /// Cantonese into Chinese is a translation, not a change of script: the particles and words go
-/// too. Empty for every other pair, so their prompt stays byte for byte.
+/// too. Into Cantonese it is the other way round. Empty for every other pair, so their prompt
+/// stays byte for byte.
 fn cantonese_rule(source: &str, target: &str) -> &'static str {
-    if kiku_core::language_tag(source) == "yue" && kiku_core::language_tag(target) == "zh" {
+    let (source, target) = (kiku_core::language_tag(source), kiku_core::language_tag(target));
+    if source == "yue" && target == "zh" {
         "\n7. Write standard written Mandarin: Cantonese words and particles (嘅, 咗, 唔, 喺, 佢哋 …) do not stay."
+    } else if target == "yue" && source != "yue" {
+        "\n7. Write colloquial Cantonese in Chinese characters, with Cantonese words and particles (嘅, 咗, 唔, 喺, 佢哋 …)."
     } else {
         ""
     }
@@ -89,7 +93,8 @@ pub fn output_requirement(target: &str) -> String {
 // ----- enqueue rule -----
 
 /// Translate a final line when it is not already in the target language. The target is the UI
-/// language; the source is the segment's own language (Japanese locally, detected in API mode).
+/// language; the source is the segment's own language (the chosen one locally, detected in API
+/// mode).
 /// A Cantonese line (`yue`) is translated even in a Chinese-to-Chinese session: it becomes
 /// Mandarin.
 pub fn should_enqueue(segment: &TranscriptSegment, session: &SessionTranslationOptions) -> bool {
@@ -551,6 +556,13 @@ mod tests {
         let ko = build_system_prompt(PROMPT_VERSION, "ko", "en", &Glossary::default()).unwrap();
         assert!(ko.contains("Korean") && ko.contains("English"), "{ko}");
         assert!(build_system_prompt(99, "ja", "zh", &Glossary::default()).is_none());
+        for l in kiku_core::CAPTION_LANGUAGES {
+            let other = if l.code == "en" { "zh" } else { "en" };
+            let from = build_system_prompt(prompt_version_for(l.code, other), l.code, other, &Glossary::default()).unwrap();
+            assert!(from.contains(&format!("from {} ({})", l.name, l.code)), "{from}");
+            let into = build_system_prompt(prompt_version_for(other, l.code), other, l.code, &Glossary::default()).unwrap();
+            assert!(into.contains(&format!("into {} ({})", l.name, l.code)), "{into}");
+        }
     }
 
     #[test]

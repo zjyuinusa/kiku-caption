@@ -242,6 +242,7 @@ impl LocalVadPipeline {
             partial_gen: 0,
             partial_dirty: false,
             partials: JoinSet::new(),
+            partial_rest: None,
             queue: VecDeque::new(),
             finals: JoinSet::new(),
             flushing: false,
@@ -413,6 +414,8 @@ struct LocalWorker {
     /// A tick arrived while a partial was running; decode the latest audio when it finishes.
     partial_dirty: bool,
     partials: JoinSet<PartialDone>,
+    /// No partial before this, for a model that paces them.
+    partial_rest: Option<Instant>,
     queue: VecDeque<FinalJob>,
     finals: JoinSet<FinalDone>,
     flushing: bool,
@@ -620,6 +623,12 @@ impl LocalWorker {
             lock(&self.shared.metrics).skipped_cycles += 1;
             return;
         }
+        if self.model.paces_partials()
+            && (!self.finals.is_empty() || !self.queue.is_empty() || self.partial_rest.is_some_and(|t| Instant::now() < t))
+        {
+            lock(&self.shared.metrics).skipped_cycles += 1;
+            return;
+        }
         let end = self.fed;
         let start = start.max(end.saturating_sub(samples_of(Duration::from_secs(RING_SECONDS))));
         let pcm = self.log.slice(start, end);
@@ -641,6 +650,11 @@ impl LocalWorker {
 
     fn on_partial(&mut self, joined: Result<PartialDone, JoinError>) {
         let Ok((generation, elapsed, result)) = joined else { return };
+        if self.model.paces_partials() {
+            // As long a rest as the decode took, so a final rarely queues behind a partial.
+            self.partial_rest = Some(Instant::now() + elapsed);
+            self.partial_dirty = false;
+        }
         if generation == self.partial_gen
             && self.open_start.is_some()
             && let Ok(text) = result
@@ -943,6 +957,41 @@ mod tests {
         session.stop().await;
         let events = collect(ev_rx).await;
         assert_eq!(finals(&events), vec![("32000".into(), FinalizeReason::Silence, None)]);
+    }
+
+    struct Paced(HoldFirst);
+    impl OfflineTranscriber for Paced {
+        fn transcribe(&self, samples: &[f32]) -> Result<String, SpeechError> {
+            self.0.transcribe(samples)
+        }
+        fn paces_partials(&self) -> bool {
+            true
+        }
+    }
+
+    #[tokio::test]
+    async fn a_paced_model_rests_after_a_slow_partial() {
+        let hold = Arc::new(AtomicBool::new(true));
+        let calls = Arc::new(AtomicUsize::new(0));
+        let (entered_tx, mut entered_rx) = tokio::sync::mpsc::channel(1);
+        let model = Arc::new(Paced(HoldFirst { hold: hold.clone(), entered: entered_tx, calls: calls.clone() }));
+        let p = pipeline(model, LocalVadOptions { partial_interval: Duration::from_millis(20), ..Default::default() });
+        let (tx, rx) = mpsc::channel::<Result<Arc<[i16]>, String>>(4);
+        let (ev_tx, ev_rx) = mpsc::unbounded_channel();
+        let session = p.start(rx, "ja", ev_tx).await.unwrap();
+        tx.send(Ok(speech(1000, 16_000))).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), entered_rx.recv()).await.expect("partial entered").expect("entered");
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        hold.store(false, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "no partial right after a slow one");
+        tx.send(Ok(silence(1_600))).await.unwrap();
+        drop(tx);
+        while !session.is_finished() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        session.stop().await;
+        assert_eq!(finals(&collect(ev_rx).await).len(), 1);
     }
 
     #[tokio::test]

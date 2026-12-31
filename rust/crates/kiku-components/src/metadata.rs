@@ -197,8 +197,37 @@ fn multilingual_name(row: &Row) -> LocalizedText {
         NEMOTRON_JA => LocalizedText::same("Nemotron 3.5"),
         PARAKEET_EN => LocalizedText::same("Parakeet v3"),
         XASR_ZH_STREAMING => text(["X-ASR（实时）", "X-ASR (live)", "X-ASR（リアルタイム）"]),
+        TINYASR_EN => pack_name(row.family, &["en".to_string(), "ru".to_string()]),
         _ => LocalizedText::same(row.family),
     }
+}
+
+/// `TinyASR` packs share a family and a size, so the languages tell them apart.
+fn pack_name(family: &str, languages: &[String]) -> LocalizedText {
+    const NAMES: [(&str, [&str; 3]); 17] = [
+        ("zh", ["中文", "Chinese", "中国語"]),
+        ("en", ["英语", "English", "英語"]),
+        ("ja", ["日语", "Japanese", "日本語"]),
+        ("ko", ["韩语", "Korean", "韓国語"]),
+        ("yue", ["粤语", "Cantonese", "広東語"]),
+        ("es", ["西班牙语", "Spanish", "スペイン語"]),
+        ("fr", ["法语", "French", "フランス語"]),
+        ("de", ["德语", "German", "ドイツ語"]),
+        ("pt", ["葡萄牙语", "Portuguese", "ポルトガル語"]),
+        ("it", ["意大利语", "Italian", "イタリア語"]),
+        ("ru", ["俄语", "Russian", "ロシア語"]),
+        ("ar", ["阿拉伯语", "Arabic", "アラビア語"]),
+        ("hi", ["印地语", "Hindi", "ヒンディー語"]),
+        ("id", ["印尼语", "Indonesian", "インドネシア語"]),
+        ("vi", ["越南语", "Vietnamese", "ベトナム語"]),
+        ("th", ["泰语", "Thai", "タイ語"]),
+        ("tr", ["土耳其语", "Turkish", "トルコ語"]),
+    ];
+    let name = |i: usize| {
+        let list: Vec<&str> = languages.iter().filter_map(|l| NAMES.iter().find(|(c, _)| c == l)).map(|(_, n)| n[i]).collect();
+        format!("{family} {}", list.join(" / ")).trim().to_string()
+    };
+    LocalizedText { zh: name(0), en: name(1), ja: name(2) }
 }
 
 /// Display form of a family id (`sensevoice` → `SenseVoice`); a name with capitals is kept.
@@ -301,6 +330,7 @@ impl ModelCatalogEntry {
             ComponentKind::TranslationModel => LocalizedText::new("在本机翻译字幕。", "Translates captions on this PC.", "この PC で字幕を翻訳します。"),
             _ => LocalizedText::new("字幕功能用到的辅助模型。", "A helper model for captions.", "字幕機能を補助するモデルです。"),
         };
+        let name = if tiny { pack_name(&family, &languages) } else { LocalizedText::same(&name) };
         ModelMetadata {
             family,
             streaming,
@@ -309,7 +339,7 @@ impl ModelCatalogEntry {
             recommend_for: recommend_for.into(),
             languages,
             tags: Vec::new(),
-            name: LocalizedText::same(&name),
+            name,
             help,
         }
     }
@@ -362,6 +392,17 @@ pub(crate) fn help_key(status: &crate::coordinator::ModelInstallStatus) -> Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_caption_model_has_its_own_name_and_every_language_is_named() {
+        let mut seen = std::collections::BTreeSet::new();
+        for e in ModelCatalog::entries_of(ComponentKind::LocalAsrModel) {
+            assert!(seen.insert(e.metadata().name.zh), "{}", e.component_id);
+        }
+        for code in kiku_core::LOCAL_LANGUAGES {
+            assert!(pack_name("X", &[code.to_string()]).all().iter().all(|t| t.len() > 2), "{code}");
+        }
+    }
 
     #[test]
     fn every_row_names_a_catalog_entry_and_has_all_languages() {

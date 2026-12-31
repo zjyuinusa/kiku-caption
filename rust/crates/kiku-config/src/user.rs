@@ -35,7 +35,8 @@ pub struct UserSettings {
     /// it; the local model now follows [`Self::local_recognition_language`] and
     /// [`Self::local_models`].
     pub local_asr_model: String,
-    /// Language of the local caption mode: `ja` (default), `en` or `zh`. Each has its own models.
+    /// Language of the local caption mode: one of [`kiku_core::LOCAL_LANGUAGES`] (`ja` when the
+    /// file has none). An empty or unknown value is kept, and captions refuse to start with it.
     pub local_recognition_language: String,
     /// The local model the user chose per local language (`ja` → catalog id). A language without
     /// an entry (every language in older files) uses its offline model. Set on the environment
@@ -263,7 +264,7 @@ impl UserSettings {
     /// The catalog id the user chose for a local language, if any (the catalog decides whether
     /// it is a model of that language).
     pub fn local_model_choice(&self, language: &str) -> Option<&str> {
-        self.local_models.get(kiku_core::local_language(language)).map(String::as_str)
+        self.local_models.get(kiku_core::local_language(language)?).map(String::as_str)
     }
 
     /// Problems a settings page should report before saving (empty when valid).
@@ -308,7 +309,7 @@ impl UserSettings {
         if self.local_asr_model.trim().is_empty() {
             self.local_asr_model = defaults.local_asr_model;
         }
-        self.local_recognition_language = kiku_core::local_language(&self.local_recognition_language).into();
+        self.local_recognition_language = kiku_core::stored_local_language(&self.local_recognition_language);
         if !self.translation_engine.eq_ignore_ascii_case("Local") {
             self.translation_engine = "Api".into();
         } else {
@@ -497,7 +498,7 @@ mod tests {
     }
 
     #[test]
-    fn local_recognition_language_defaults_to_japanese_and_is_repaired() {
+    fn local_recognition_language_defaults_to_japanese_and_keeps_what_is_stored() {
         let dir = tempfile::tempdir().unwrap();
         let store = UserSettingsStore::new(dir.path(), dir.path()).unwrap();
         std::fs::write(store.path(), r#"{"RecognitionLanguage":"zh","LocalAsrModel":"parakeet-tdt_ctc-0.6b-ja"}"#).unwrap();
@@ -506,7 +507,13 @@ mod tests {
         std::fs::write(store.path(), r#"{"LocalRecognitionLanguage":"EN"}"#).unwrap();
         assert_eq!(store.load().settings.local_recognition_language, "en");
         std::fs::write(store.path(), r#"{"LocalRecognitionLanguage":"auto"}"#).unwrap();
-        assert_eq!(store.load().settings.local_recognition_language, "ja");
+        assert_eq!(store.load().settings.local_recognition_language, "auto", "never silently Japanese");
+        std::fs::write(store.path(), r#"{"LocalRecognitionLanguage":"","CaptionMode":"LocalCtc"}"#).unwrap();
+        let none = store.load().settings;
+        assert_eq!(none.local_recognition_language, "");
+        assert_eq!(none.caption_mode, kiku_core::CaptionMode::LocalCtc, "no language never switches to the API");
+        std::fs::write(store.path(), r#"{"LocalRecognitionLanguage":"th"}"#).unwrap();
+        assert_eq!(store.load().settings.local_recognition_language, "th");
         let mut zh = UserSettings { local_recognition_language: "zh".into(), ..UserSettings::default() };
         store.save(&zh).unwrap();
         assert!(std::fs::read_to_string(store.path()).unwrap().contains("\"LocalRecognitionLanguage\": \"zh\""));
@@ -531,10 +538,32 @@ mod tests {
         assert_eq!(back.local_model_choice("zh-CN"), Some("x-asr-zh-en-streaming-160ms"));
         assert_eq!(back.local_model_choice("ja"), None);
         // Hand-edited keys are folded to the local language codes; others and empty ids dropped.
-        std::fs::write(store.path(), r#"{"LocalModels":{" JA ":" nemotron-3.5-asr-streaming-0.6b-560ms ","fr":"x","en":" "}}"#).unwrap();
+        std::fs::write(store.path(), r#"{"LocalModels":{" JA ":" nemotron-3.5-asr-streaming-0.6b-560ms ","sw":"x","en":" "}}"#).unwrap();
         let repaired = store.load().settings;
         assert_eq!(repaired.local_models.len(), 1);
         assert_eq!(repaired.local_model_choice("ja"), Some("nemotron-3.5-asr-streaming-0.6b-560ms"));
+        assert_eq!(repaired.local_model_choice("auto"), None);
+    }
+
+    #[test]
+    fn settings_of_existing_users_load_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = UserSettingsStore::new(dir.path(), dir.path()).unwrap();
+        for language in ["ja", "en", "zh"] {
+            let file = format!(
+                r#"{{"CaptionMode":"LocalCtc","LocalRecognitionLanguage":"{language}","LocalModels":{{"ja":"tinyasr-ja","en":"parakeet-tdt-0.6b-v3","zh":"x-asr-zh-en"}}}}"#
+            );
+            std::fs::write(store.path(), file).unwrap();
+            let s = store.load().settings;
+            assert_eq!(s.caption_mode, kiku_core::CaptionMode::LocalCtc);
+            assert_eq!(s.local_recognition_language, language);
+            assert_eq!(s.local_model_choice("ja"), Some("tinyasr-ja"));
+            assert_eq!(s.local_model_choice("en"), Some("parakeet-tdt-0.6b-v3"));
+            assert_eq!(s.local_model_choice("zh"), Some("x-asr-zh-en"));
+        }
+        std::fs::write(store.path(), r#"{"LocalModels":{"yue":"tinyasr-yue","fr":"whisper-small"}}"#).unwrap();
+        let s = store.load().settings;
+        assert_eq!((s.local_model_choice("yue"), s.local_model_choice("fr")), (Some("tinyasr-yue"), Some("whisper-small")));
     }
 
     #[test]

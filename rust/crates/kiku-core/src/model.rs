@@ -107,9 +107,10 @@ pub mod stored_state {
     pub const STOPPED_DISK_FULL: &str = "StoppedDiskFull";
 }
 
-/// How a local recognition model of the catalog is loaded. Every type decodes dictionary
+/// How a local recognition model of the catalog is loaded. Most types decode dictionary
 /// hotwords: NeMo CTC through `kiku-ctc` prefix beam search, the transducers through sherpa-onnx
-/// modified beam search.
+/// modified beam search (see [`LocalModelType::supports_hotwords`]). The languages a model
+/// serves belong to its catalog entry, not to its type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum LocalModelType {
     /// NeMo CTC (`model.int8.onnx`): sherpa greedy, or `kiku-ctc` prefix beam search with hotwords.
@@ -134,6 +135,14 @@ pub enum LocalModelType {
     /// bias the full-context pass through `Session::set_context_phrases` /
     /// `Transcription::set_context_phrases`. Tiny download and tiny RAM footprint.
     TinyAsrOffline,
+    /// OpenAI Whisper (`encoder`/`decoder`, int8) through sherpa-onnx. Multilingual: the
+    /// recognizer is told the caption language. Offline path, greedy decoding only, so no
+    /// hotword decoding.
+    Whisper,
+    /// FunAudioLLM SenseVoice small (`model.int8.onnx`) through sherpa-onnx. Multilingual: the
+    /// recognizer is told the caption language. Offline path, greedy decoding only, so no
+    /// hotword decoding.
+    SenseVoice,
 }
 
 impl LocalModelType {
@@ -148,6 +157,22 @@ impl LocalModelType {
     pub fn is_tinyasr(self) -> bool {
         matches!(self, Self::TinyAsrOffline)
     }
+
+    /// Dictionary hotwords bias decoding. Whisper and SenseVoice decode greedily only; the
+    /// glossary still reaches the translation and the minutes for their captions.
+    pub fn supports_hotwords(self) -> bool {
+        match self {
+            Self::NemoCtc
+            | Self::NemoTransducer
+            | Self::Transducer
+            | Self::NemoStreamingTransducer
+            | Self::StreamingTransducer
+            | Self::NemoStreamingBpeTransducer
+            | Self::TinyAsrOffline => true,
+            Self::Whisper | Self::SenseVoice => false,
+        }
+    }
+
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -155,7 +180,7 @@ pub struct MeetingSession {
     pub id: Uuid,
     pub started_at: Instant,
     pub ended_at: Option<Instant>,
-    /// "ja" or "zh".
+    /// A code of [`crate::CAPTION_LANGUAGES`], or `auto`.
     pub recognition_language: String,
     pub output_directory: String,
     pub recording_path: Option<String>,
@@ -279,6 +304,18 @@ mod tests {
         };
         assert!(o.is_same_language());
         assert!(!o.effective_enabled());
+    }
+
+    #[test]
+    fn whisper_and_sensevoice_are_offline_models_without_hotwords() {
+        for t in [LocalModelType::Whisper, LocalModelType::SenseVoice] {
+            assert!(!t.is_streaming() && !t.is_tinyasr());
+            assert!(!t.supports_hotwords());
+        }
+        for t in [LocalModelType::NemoCtc, LocalModelType::Transducer, LocalModelType::NemoStreamingTransducer, LocalModelType::TinyAsrOffline] {
+            assert!(t.supports_hotwords());
+        }
+        assert_eq!(serde_json::to_string(&LocalModelType::SenseVoice).unwrap(), "\"SenseVoice\"");
     }
 
     #[test]

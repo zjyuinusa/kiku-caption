@@ -118,7 +118,7 @@ fn truncate(s: &str) -> String {
     if utf16_len(s) <= 12 {
         s.to_string()
     } else {
-        format!("{}…", s.chars().take(12).collect::<String>())
+        format!("{}…", crate::lang::truncate_chars(s, 12))
     }
 }
 

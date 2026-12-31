@@ -78,6 +78,10 @@ impl Drop for InFlight {
 pub struct SpeechGuard {
     _leases: Vec<ModelLease>,
     _inflight: InFlight,
+    /// The settings and the local model this session was resolved with, so the leased model is
+    /// the one that loads.
+    settings: UserSettings,
+    model: Option<ModelCatalogEntry>,
 }
 
 /// Silero VAD settings from `appsettings.json`, copied so a file job can build detectors later.
@@ -410,14 +414,23 @@ impl AppState {
     /// The engine for the current settings, with a meeting's temporary terms (会前资料): they
     /// reach every engine exactly like the active dictionary's, for this meeting only. Local mode
     /// keeps the prewarmer; API mode does not.
-    pub(crate) async fn caption_engine_with(&self, terms: &[kiku_core::materials::MeetingTerm], notify: Option<SpeakerNotify>) -> Result<CaptionEngine, String> {
-        let settings = self.settings();
-        self.sync_api_settings(&settings);
+    pub(crate) async fn caption_engine_with(
+        &self,
+        guard: &SpeechGuard,
+        terms: &[kiku_core::materials::MeetingTerm],
+        notify: Option<SpeakerNotify>,
+    ) -> Result<CaptionEngine, String> {
+        let settings = guard.settings.clone();
+        self.sync_api_settings(&self.settings());
         self.ensure_runtime().await?;
         let speakers = self.speakers_for(&settings, notify).await;
-        let provider = self.provider_for(&settings).with_meeting_terms(terms.to_vec());
+        let model_id = guard.model.as_ref().map(|m| m.component_id.clone()).unwrap_or_default();
+        let provider = self.provider_with_model(&settings, model_id).with_meeting_terms(terms.to_vec());
         match settings.caption_mode {
-            CaptionMode::LocalCtc => Ok(CaptionEngine::Local(self.local_pipeline(&settings, provider, speakers)?)),
+            CaptionMode::LocalCtc => {
+                let model = guard.model.as_ref().ok_or_else(|| no_local_model(&settings.local_recognition_language))?;
+                Ok(CaptionEngine::Local(self.local_pipeline(&settings, model, provider, speakers)?))
+            }
             CaptionMode::LlmApi if asr_streaming(&settings) => Ok(CaptionEngine::Stream(self.stream_pipeline(provider, speakers)?)),
             CaptionMode::LlmApi => {
                 let vad = self.vad_factory()?;
@@ -426,21 +439,15 @@ impl AppState {
         }
     }
 
-    /// Leases the models a meeting is about to use, until the guard is dropped.
-    pub(crate) fn meeting_guard(&self) -> SpeechGuard {
-        let settings = self.settings();
-        let mut ids = Vec::new();
-        match settings.caption_mode {
-            CaptionMode::LocalCtc => {
-                ids.push(self.local_model_id(&settings));
-                ids.push(SILERO_VAD.to_string());
-            }
-            CaptionMode::LlmApi => ids.push(SILERO_VAD.to_string()),
-        }
-        if settings.speaker_labels {
-            ids.push(SPEAKER_CAMPPLUS.to_string());
-        }
-        self.guard(ids)
+    /// Resolves and leases the models a meeting is about to use, until the guard is dropped.
+    /// Local mode without an installed model for its language is refused.
+    pub(crate) fn meeting_guard(&self, settings: &UserSettings) -> Result<SpeechGuard, String> {
+        let catalog = self.coordinator.catalog();
+        let model = match settings.caption_mode {
+            CaptionMode::LocalCtc => Some(require_live_model(settings, catalog)?),
+            CaptionMode::LlmApi => None,
+        };
+        self.guard(settings, model)
     }
 
     /// File transcription for the current mode: VAD plus the local model or the ASR API, and speakers
@@ -452,25 +459,24 @@ impl AppState {
             settings.caption_mode = mode;
         }
         // The audio page picks the language per file; in local mode that picks the model too.
-        if kiku_core::LOCAL_LANGUAGES.contains(&kiku_core::language_tag(language).as_str()) {
+        if !kiku_core::is_auto_language(language) {
             settings.local_recognition_language = kiku_core::language_tag(language);
         }
         let language = kiku_core::effective_recognition_language(settings.caption_mode, language, &settings.local_recognition_language);
-        self.sync_api_settings(&settings);
+        let model = match settings.caption_mode {
+            CaptionMode::LocalCtc => {
+                let local = &settings.local_recognition_language;
+                Some(file_model(local, settings.local_model_choice(local), self.coordinator.catalog()).ok_or_else(|| no_local_model(local))?)
+            }
+            CaptionMode::LlmApi => None,
+        };
+        self.sync_api_settings(&self.settings());
         self.ensure_runtime().await?;
-        // Files are not live: the offline model (more accurate, lighter) when it is installed.
-        let model = file_model(&settings.local_recognition_language, self.coordinator.catalog()).component_id;
-        let mut ids = vec![SILERO_VAD.to_string()];
-        if settings.caption_mode == CaptionMode::LocalCtc {
-            ids.push(model.clone());
-        }
-        if settings.speaker_labels {
-            ids.push(SPEAKER_CAMPPLUS.to_string());
-        }
-        let guard = self.guard(ids);
+        let model_id = model.as_ref().map(|m| m.component_id.clone()).unwrap_or_default();
+        let guard = self.guard(&settings, model)?;
         let vad = self.vad_factory()?;
         let speakers = self.speakers_for(&settings, None).await;
-        let provider = self.provider_with_model(&settings, model);
+        let provider = self.provider_with_model(&settings, model_id);
         let backend = match settings.caption_mode {
             CaptionMode::LocalCtc => {
                 let options = provider.for_language(&language);
@@ -495,16 +501,17 @@ impl AppState {
     }
 
     /// Warms the local model when it is installed and nothing else is using it.
-    /// Switching away from local mode drops the warm copy.
+    /// Switching away from local mode, or having no model left, drops the warm copy.
     pub(crate) fn schedule_prewarm(&self) {
         let Ok(handle) = tokio::runtime::Handle::try_current() else { return };
         let settings = self.settings();
-        if settings.caption_mode != CaptionMode::LocalCtc {
+        let model = if settings.caption_mode == CaptionMode::LocalCtc { self.local_model(&settings) } else { None };
+        let Some(model) = model else {
             let prewarmer = self.prewarmer.clone();
             handle.spawn(async move { prewarmer.clear().await });
             return;
-        }
-        if self.inflight.load(Ordering::SeqCst) > 0 || !self.runtime_present() || !self.model_installed(&self.local_model_id(&settings)) {
+        };
+        if self.inflight.load(Ordering::SeqCst) > 0 || !self.runtime_present() {
             return;
         }
         let language = kiku_core::effective_recognition_language(
@@ -512,7 +519,7 @@ impl AppState {
             &settings.recognition_language,
             &settings.local_recognition_language,
         );
-        let options = self.provider_for(&settings).for_language(&language);
+        let options = self.provider_with_model(&settings, model.component_id).for_language(&language);
         let prewarmer = self.prewarmer.clone();
         handle.spawn(async move {
             if let Err(e) = prewarmer.prewarm(&options).await {
@@ -521,28 +528,50 @@ impl AppState {
         });
     }
 
-    fn guard(&self, ids: Vec<String>) -> SpeechGuard {
-        SpeechGuard {
-            _leases: ids.into_iter().map(|id| self.usage.acquire(&id)).collect(),
-            _inflight: InFlight::acquire(&self.inflight),
+    /// Drops the warm copy of a model that was uninstalled or replaced, then warms the next.
+    pub(crate) fn models_changed(&self) {
+        if self.inflight.load(Ordering::SeqCst) > 0 {
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                let prewarmer = self.prewarmer.clone();
+                handle.spawn(async move { prewarmer.clear().await });
+            }
+            return;
         }
+        self.schedule_prewarm();
     }
 
-    /// The local model live captions run: the user's choice for the local language, or the
-    /// language's other model while the chosen one is not installed.
-    pub(crate) fn local_model(&self, settings: &UserSettings) -> ModelCatalogEntry {
+    fn guard(&self, settings: &UserSettings, model: Option<ModelCatalogEntry>) -> Result<SpeechGuard, String> {
+        let leases = lease_models(&self.usage, self.coordinator.catalog(), model.as_ref(), settings.speaker_labels)?;
+        Ok(SpeechGuard { _leases: leases, _inflight: InFlight::acquire(&self.inflight), settings: settings.clone(), model })
+    }
+
+    /// A meeting or a file transcription holds a lease on this model.
+    pub(crate) fn model_in_use(&self, id: &str) -> bool {
+        self.usage.is_in_use(id)
+    }
+
+    /// The local model live captions run: the user's choice for the local language, or another
+    /// installed model of that language while the chosen one is not installed.
+    pub(crate) fn local_model(&self, settings: &UserSettings) -> Option<ModelCatalogEntry> {
         live_model(settings, self.coordinator.catalog())
     }
 
-    pub(crate) fn local_model_id(&self, settings: &UserSettings) -> String {
-        self.local_model(settings).component_id
+    /// The model the environment check looks at: the one that runs, else the one to download.
+    /// Empty when no supported language is selected.
+    pub(crate) fn probed_local_model_id(&self, settings: &UserSettings) -> String {
+        let language = &settings.local_recognition_language;
+        self.local_model(settings)
+            .or_else(|| ModelCatalog::chosen_local_model(language, settings.local_model_choice(language)))
+            .map(|m| m.component_id)
+            .unwrap_or_default()
     }
 
     pub(crate) fn provider_for(&self, settings: &UserSettings) -> SpeechOptionsProvider {
-        self.provider_with_model(settings, self.local_model_id(settings))
+        self.provider_with_model(settings, self.local_model(settings).map(|m| m.component_id).unwrap_or_default())
     }
 
     fn provider_with_model(&self, settings: &UserSettings, local_model: String) -> SpeechOptionsProvider {
+        let hotwords = ModelCatalog::find(&local_model).and_then(|m| m.model_type).is_none_or(|t| t.supports_hotwords());
         SpeechOptionsProvider::new(SpeechOptions {
             mode: settings.caption_mode,
             language: settings.recognition_language.clone(),
@@ -553,6 +582,7 @@ impl AppState {
             hotwords: Vec::new(),
         })
         .with_dictionaries(self.dictionaries.clone())
+        .with_hotword_decoding(hotwords)
     }
 
     /// A streaming model shows the text while it is spoken, so long speech is not cut into
@@ -560,11 +590,15 @@ impl AppState {
     /// instead commits its text at short pauses while the stream runs (`kiku_speech::pause`);
     /// sentence ends are committed either way. Offline (segment) models are cut by the splitter.
     /// The pipeline itself picks the segment or streaming worker by the loaded model.
-    fn local_pipeline(&self, settings: &UserSettings, provider: SpeechOptionsProvider, speakers: Option<SpeakerConfig>) -> Result<LocalVadPipeline, String> {
-        let model = self.local_model(settings);
+    fn local_pipeline(
+        &self,
+        settings: &UserSettings,
+        model: &ModelCatalogEntry,
+        provider: SpeechOptionsProvider,
+        speakers: Option<SpeakerConfig>,
+    ) -> Result<LocalVadPipeline, String> {
         let streaming = model.is_streaming();
-        let language = kiku_core::local_language(&settings.local_recognition_language);
-        let chosen = settings.local_model_choice(language).unwrap_or("");
+        let chosen = settings.local_model_choice(&settings.local_recognition_language).unwrap_or("");
         tracing::info!(model = %model.component_id, chosen, streaming, "local caption model");
         let split = if streaming { Arc::new(AtomicBool::new(false)) } else { self.split_enabled.clone() };
         let vad = self.vad_factory_with(split)?;
@@ -774,17 +808,61 @@ impl KeySource for FeatureKeys {
 }
 
 /// The local model live captions run for the settings' local recognition language: the user's
-/// choice when installed, else the language's other installed model, else the choice (reported
-/// as not installed). The stored choice is never changed here.
-pub(crate) fn live_model(settings: &UserSettings, catalog: &ModelCatalog) -> ModelCatalogEntry {
+/// choice when installed, else another installed model of that language, else none. The stored
+/// choice is never changed here.
+pub(crate) fn live_model(settings: &UserSettings, catalog: &ModelCatalog) -> Option<ModelCatalogEntry> {
     let language = &settings.local_recognition_language;
     ModelCatalog::resolve_local_model(language, settings.local_model_choice(language), |e| catalog.is_installed(e))
 }
 
-/// The local model file transcription runs: the language's offline model when installed, else
-/// its streaming one.
-pub(crate) fn file_model(language: &str, catalog: &ModelCatalog) -> ModelCatalogEntry {
-    ModelCatalog::resolve_local_model(language, None, |e| catalog.is_installed(e))
+/// [`live_model`], or the reason local captions cannot start. Nothing here falls back to the API.
+pub(crate) fn require_live_model(settings: &UserSettings, catalog: &ModelCatalog) -> Result<ModelCatalogEntry, String> {
+    live_model(settings, catalog).ok_or_else(|| no_local_model(&settings.local_recognition_language))
+}
+
+/// Why local captions cannot run for `language`.
+pub(crate) fn no_local_model(language: &str) -> String {
+    if language.trim().is_empty() {
+        "还没有选择识别语言。请先选择一种语言。".into()
+    } else if kiku_core::local_language(language).is_none() {
+        format!("不支持识别语言「{}」。请重新选择一种语言。", language.trim())
+    } else {
+        MODEL_MISSING.into()
+    }
+}
+
+const MODEL_MISSING: &str = "所选语言没有已下载的本地识别模型。请下载模型，或改选其他语言。";
+
+/// The local model file transcription runs. Files are not live, so an offline model is preferred:
+/// the chosen one when it is a standard offline model, else the first installed standard offline
+/// model, else whatever is installed (TinyASR or a streaming model).
+pub(crate) fn file_model(language: &str, chosen: Option<&str>, catalog: &ModelCatalog) -> Option<ModelCatalogEntry> {
+    let standard = |e: &ModelCatalogEntry| !e.is_streaming() && !e.is_tinyasr() && catalog.is_installed(e);
+    ModelCatalog::selected_local_model(language, chosen)
+        .filter(standard)
+        .or_else(|| ModelCatalog::local_models_for(language).into_iter().find(standard))
+        .or_else(|| ModelCatalog::resolve_local_model(language, chosen, |e| catalog.is_installed(e)))
+}
+
+/// Leases the VAD, the local model and the speaker model a session uses. A local model removed
+/// between choosing and leasing it is refused.
+fn lease_models(
+    usage: &Arc<ModelUsageRegistry>,
+    catalog: &ModelCatalog,
+    model: Option<&ModelCatalogEntry>,
+    speakers: bool,
+) -> Result<Vec<ModelLease>, String> {
+    let mut leases = vec![usage.acquire(SILERO_VAD)];
+    if let Some(model) = model {
+        leases.push(usage.acquire(&model.component_id));
+        if !catalog.is_installed(model) {
+            return Err(MODEL_MISSING.into());
+        }
+    }
+    if speakers {
+        leases.push(usage.acquire(SPEAKER_CAMPPLUS));
+    }
+    Ok(leases)
 }
 
 fn onnx_name(id: &str) -> Result<String, String> {
@@ -809,6 +887,9 @@ fn local_loader(sherpa: Arc<SherpaSlot>, fallback_dir: PathBuf) -> TranscriberLo
         if catalog.installed_files(&entry).is_none() {
             return Err(SpeechError::new("model_not_found", "本地识别模型未安装（环境页可下载）。"));
         }
+        if !kiku_core::local_language(&opts.language).is_some_and(|l| ModelCatalog::languages_of(&entry).contains(&l)) {
+            return Err(SpeechError::new("unsupported_language", format!("{} 不支持识别语言：{}", entry.component_id, opts.language)));
+        }
         let model_type = entry
             .model_type
             .ok_or_else(|| SpeechError::new("model_not_found", format!("{} 不是识别模型。", entry.component_id)))?;
@@ -821,7 +902,7 @@ fn local_loader(sherpa: Arc<SherpaSlot>, fallback_dir: PathBuf) -> TranscriberLo
                 bpe_vocab: entry.file("bpe.vocab").map(|_| file("bpe.vocab")).transpose()?,
                 num_threads: opts.num_threads,
                 language: &opts.language,
-                hotwords: opts.local_hotwords().then_some(opts.hotwords.as_slice()),
+                hotwords: (model_type.supports_hotwords() && opts.local_hotwords()).then_some(opts.hotwords.as_slice()),
                 hotword_score: None,
             },
         )?;
@@ -898,34 +979,78 @@ mod tests {
     fn live_captions_run_the_chosen_model_and_files_prefer_the_offline_one() {
         let dir = tempfile::tempdir().unwrap();
         let catalog = ModelCatalog::new(Some(dir.path().to_path_buf()));
+        let live = |s: &UserSettings| live_model(s, &catalog).map(|e| e.component_id).unwrap_or_default();
+        let file = |l: &str| file_model(l, None, &catalog).map(|e| e.component_id).unwrap_or_default();
         let mut s = UserSettings { local_recognition_language: "ja".into(), ..UserSettings::default() };
-        // Nothing installed: the offline default, reported as not installed by preflight.
-        assert_eq!(live_model(&s, &catalog).component_id, PARAKEET_JA);
-        assert_eq!(file_model("ja", &catalog).component_id, PARAKEET_JA);
+        // Nothing installed: no model.
+        assert!(live_model(&s, &catalog).is_none() && file_model("ja", None, &catalog).is_none());
         // Only the streaming model installed: both fall back to it, the choice is unchanged.
         install(dir.path(), NEMOTRON_JA);
-        assert_eq!(live_model(&s, &catalog).component_id, NEMOTRON_JA);
-        assert!(live_model(&s, &catalog).is_streaming());
-        assert_eq!(file_model("ja", &catalog).component_id, NEMOTRON_JA);
+        assert_eq!(live(&s), NEMOTRON_JA);
+        assert!(live_model(&s, &catalog).unwrap().is_streaming());
+        assert_eq!(file("ja"), NEMOTRON_JA);
         assert!(s.local_models.is_empty());
         // Both installed: live follows the choice; files keep the offline model.
         install(dir.path(), PARAKEET_JA);
-        assert_eq!(live_model(&s, &catalog).component_id, PARAKEET_JA);
+        assert_eq!(live(&s), PARAKEET_JA);
         s.local_models.insert("ja".into(), NEMOTRON_JA.into());
-        assert_eq!(live_model(&s, &catalog).component_id, NEMOTRON_JA);
-        assert_eq!(file_model("ja", &catalog).component_id, PARAKEET_JA);
+        assert_eq!(live(&s), NEMOTRON_JA);
+        assert_eq!(file_model("ja", Some(NEMOTRON_JA), &catalog).unwrap().component_id, PARAKEET_JA);
         // Choices are per language; a choice of another language's model is ignored.
         s.local_recognition_language = "en".into();
         install(dir.path(), PARAKEET_EN);
         install(dir.path(), NEMOTRON_EN);
-        assert_eq!(live_model(&s, &catalog).component_id, PARAKEET_EN);
-        s.local_models.insert("en".into(), XASR_ZH_STREAMING.into());
-        assert_eq!(live_model(&s, &catalog).component_id, PARAKEET_EN);
+        assert_eq!(live(&s), PARAKEET_EN);
+        s.local_models.insert("en".into(), PARAKEET_JA.into());
+        assert_eq!(live(&s), PARAKEET_EN);
         s.local_recognition_language = "zh".into();
         s.local_models.insert("zh".into(), XASR_ZH_STREAMING.into());
         install(dir.path(), XASR_ZH);
-        assert_eq!(live_model(&s, &catalog).component_id, XASR_ZH, "the chosen streaming model is missing");
-        assert_eq!(file_model("zh-CN", &catalog).component_id, XASR_ZH);
+        assert_eq!(live(&s), XASR_ZH, "the chosen streaming model is missing");
+        assert_eq!(file("zh-CN"), XASR_ZH);
+        // A chosen offline model also transcribes files.
+        install(dir.path(), kiku_components::WHISPER_TURBO);
+        assert_eq!(file_model("zh", Some(kiku_components::WHISPER_TURBO), &catalog).unwrap().component_id, kiku_components::WHISPER_TURBO);
+        assert_eq!(file("th"), kiku_components::WHISPER_TURBO);
+    }
+
+    #[test]
+    fn local_captions_without_a_model_are_refused_with_a_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        let catalog = ModelCatalog::new(Some(dir.path().to_path_buf()));
+        install(dir.path(), PARAKEET_JA);
+        let refusal = |l: &str| {
+            let s = UserSettings { local_recognition_language: l.into(), caption_mode: CaptionMode::LocalCtc, ..UserSettings::default() };
+            require_live_model(&s, &catalog).unwrap_err()
+        };
+        assert!(refusal("").contains("还没有选择"));
+        assert!(refusal("auto").contains("不支持") && refusal("sw").contains("sw"));
+        assert!(refusal("ko").contains("没有已下载的本地识别模型"), "the installed Japanese model is not borrowed");
+    }
+
+    #[test]
+    fn every_model_family_is_resolved_and_leased() {
+        for entry in ModelCatalog::entries_of(kiku_components::ComponentKind::LocalAsrModel) {
+            let dir = tempfile::tempdir().unwrap();
+            let catalog = ModelCatalog::new(Some(dir.path().to_path_buf()));
+            install(dir.path(), &entry.component_id);
+            for language in ModelCatalog::languages_of(&entry) {
+                let mut s = UserSettings { local_recognition_language: language.into(), ..UserSettings::default() };
+                s.local_models.insert(language.into(), entry.component_id.clone());
+                let model = require_live_model(&s, &catalog).unwrap();
+                assert_eq!(model.component_id, entry.component_id, "{language}");
+                assert_eq!(file_model(language, Some(&entry.component_id), &catalog).unwrap().component_id, entry.component_id);
+                let usage = Arc::new(ModelUsageRegistry::new());
+                let leases = lease_models(&usage, &catalog, Some(&model), false).unwrap();
+                assert!(usage.is_in_use(&entry.component_id) && usage.is_in_use(SILERO_VAD));
+                drop(leases);
+                assert!(!usage.is_in_use(&entry.component_id));
+            }
+            std::fs::remove_dir_all(dir.path().join(&entry.install_dir)).unwrap();
+            let usage = Arc::new(ModelUsageRegistry::new());
+            assert!(lease_models(&usage, &catalog, Some(&entry), false).is_err(), "removed before it was leased");
+            assert!(!usage.is_in_use(&entry.component_id) && !usage.is_in_use(SILERO_VAD));
+        }
     }
 
     fn settings_with_providers() -> UserSettings {

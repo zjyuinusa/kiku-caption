@@ -41,15 +41,16 @@ pub fn build_local_recognizer(rt: &Arc<SherpaRuntime>, spec: &LocalModelSpec) ->
 /// `kiku-tinyasr` crate, with hotwords applied via TinyASR's context biasing.
 fn build_tinyasr_recognizer(spec: &LocalModelSpec) -> Result<LocalRecognizer, SpeechError> {
     let hotwords = spec.hotwords.map(|h| h.to_vec());
-    let paths = kiku_tinyasr::TinyasrPaths {
-        tzf: tinyasr_tzf_path(spec)?,
-        vad: (spec.file)("silero_vad.onnx")?,
-    };
+    // The `.tzf` is named after the pack (`fr-de.tzf`), so it is found beside the pack's VAD.
+    let vad = (spec.file)("silero_vad.onnx")?;
+    let dir = vad.parent().unwrap_or(std::path::Path::new(""));
+    let tzf = kiku_tinyasr::find_tzf(dir).ok_or_else(|| SpeechError::new("model_not_found", "TinyASR 模型缺少 .tzf 文件。"))?;
+    let paths = kiku_tinyasr::TinyasrPaths { tzf, vad };
     let tinyasr_spec = kiku_tinyasr::TinyasrSpec {
         model_type: spec.model_type,
         paths,
         num_threads: spec.num_threads,
-        language: spec.language.into(),
+        language: kiku_core::language_tag(spec.language),
         hotword_score: spec.hotword_score,
         hotwords: hotwords.clone(),
     };
@@ -62,14 +63,4 @@ fn build_tinyasr_recognizer(spec: &LocalModelSpec) -> Result<LocalRecognizer, Sp
         sequences,
         hotword_score,
     })
-}
-
-fn tinyasr_tzf_path(spec: &LocalModelSpec) -> Result<std::path::PathBuf, SpeechError> {
-    let name = match spec.language.split(['-', '_']).next().unwrap_or(spec.language).to_ascii_lowercase().as_str() {
-        "ja" => "ja.tzf",
-        "zh" => "zh.tzf",
-        "en" => "en-ru-uk.tzf",
-        _ => "ja.tzf",
-    };
-    (spec.file)(name)
 }

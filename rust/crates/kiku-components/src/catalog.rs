@@ -16,16 +16,19 @@
 //! tinyasr-ja/ja.tzf, silero_vad.onnx
 //! tinyasr-en-ru-uk/en-ru-uk.tzf, silero_vad.onnx
 //! tinyasr-zh/zh.tzf, silero_vad.onnx
+//! tinyasr-<pack>/<pack>.tzf, silero_vad.onnx
+//! sensevoice-small-int8/model.int8.onnx, tokens.txt
+//! whisper-<size>-int8/{encoder,decoder}.int8.onnx, tokens.txt
 //! silero_vad.onnx
 //! speaker/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx
 //! m2m100-418m-int8/{encoder,decoder}.int8.onnx, tokenizer.json
 //! ```
 //!
-//! Each local recognition language has three models: an offline one (re-recognizes the current
-//! utterance about once a second; the default, higher accuracy, larger download), a streaming one
-//! (decodes while speech goes on; lower latency, needs a stronger CPU), and TinyASR (the tiny
-//! INT4 Zipformer, ~35–50 MB on disk; the lightweight choice for low-end PCs and small
-//! downloads). The user picks one per language ([`ModelCatalog::resolve_local_model`]).
+//! Each recognition model lists the caption languages it serves. Japanese, English and Chinese
+//! keep their first three models at the front: an offline one (the default, higher accuracy,
+//! larger download), a streaming one (decodes while speech goes on; lower latency, needs a
+//! stronger CPU), and TinyASR (the tiny INT4 Zipformer, ~35–50 MB on disk). Multilingual models
+//! follow. The user picks one per language ([`ModelCatalog::resolve_local_model`]).
 //!
 //! TinyASR files are published gzipped (`<name>.tzf.gz`, `silero_vad.onnx.gz`) on Hugging Face.
 //! The downloader verifies the gzip against its pinned SHA-256 and size, then decompresses in
@@ -35,11 +38,18 @@
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
+#[path = "engines.rs"]
+mod engines;
+pub use engines::{SENSEVOICE_SMALL, WHISPER_BASE, WHISPER_MEDIUM, WHISPER_SMALL, WHISPER_TINY, WHISPER_TURBO};
+use engines::codes;
+
 /// Catalog id of NVIDIA Parakeet TDT-CTC 0.6B ja (CTC branch, int8): offline Japanese, the default.
 pub const PARAKEET_JA: &str = "parakeet-tdt_ctc-0.6b-ja";
-/// Catalog id of NVIDIA Nemotron 3.5 ASR streaming 0.6B (560 ms chunks, int8): streaming Japanese.
+/// Catalog id of NVIDIA Nemotron 3.5 ASR streaming 0.6B (560 ms chunks, int8): streaming Japanese
+/// and the other languages its card lists as usable out of the box.
 pub const NEMOTRON_JA: &str = "nemotron-3.5-asr-streaming-0.6b-560ms";
-/// Catalog id of NVIDIA Parakeet TDT 0.6B v3 (int8): offline English, the default.
+/// Catalog id of NVIDIA Parakeet TDT 0.6B v3 (int8): offline English (the default) and other
+/// European languages.
 pub const PARAKEET_EN: &str = "parakeet-tdt-0.6b-v3";
 /// Catalog id of NVIDIA Nemotron Speech Streaming EN 0.6B (560 ms chunks, int8): streaming English.
 pub const NEMOTRON_EN: &str = "nemotron-speech-streaming-en-0.6b-560ms";
@@ -57,8 +67,8 @@ pub const SPEAKER_CAMPPLUS: &str = "speaker-campplus";
 pub const M2M100_418M: &str = "m2m100-418m";
 /// Catalog id of TinyASR Japanese (`models/ja.tzf.gz`, INT4 Zipformer).
 pub const TINYASR_JA: &str = "tinyasr-ja";
-/// Catalog id of TinyASR English (`models/en-ru-uk.tzf.gz`, INT4 Zipformer; FLEURS WER 9.1 vs
-/// 11.4 % for `en-es-it-pt`).
+/// Catalog id of TinyASR English and Russian (`models/en-ru-uk.tzf.gz`, INT4 Zipformer; FLEURS
+/// WER 9.1 vs 11.4 % for `en-es-it-pt`).
 pub const TINYASR_EN: &str = "tinyasr-en-ru-uk";
 /// Catalog id of TinyASR Chinese (`models/zh.tzf.gz`, INT4 Zipformer).
 pub const TINYASR_ZH: &str = "tinyasr-zh";
@@ -89,7 +99,7 @@ pub use kiku_core::LocalModelType;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum ComponentKind {
-    /// A local recognition model (`LocalCtc` caption mode), two per recognition language.
+    /// A local recognition model (`LocalCtc` caption mode), serving one or more languages.
     LocalAsrModel,
     /// Voice activity detection. Local and API caption modes both use it to cut speech.
     VadModel,
@@ -192,8 +202,20 @@ pub struct ModelCatalogEntry {
     pub install_dir: String,
     /// How a recognition model is loaded (`None` for VAD / speaker models).
     pub model_type: Option<LocalModelType>,
-    /// The local recognition language a recognition model serves (`ja`, `en`, `zh`).
+    /// The one language older entries were listed under, or the only language of a newer one.
+    /// [`Self::languages`] is the full list.
     pub language: Option<String>,
+    /// The caption languages this model serves, as its model card states them.
+    pub languages: Vec<String>,
+    /// Model family id (`parakeet`, `nemotron`, `x-asr`, `tinyasr`, `whisper`, `sensevoice`,
+    /// `m2m100`, ...).
+    pub family: String,
+    /// Decodes while speech goes on.
+    pub streaming: bool,
+    /// Short size name within the family (`small`, `0.6B`).
+    pub size_label: String,
+    /// Rough speed tier: `fast`, `medium` or `slow`.
+    pub speed: String,
     pub files: Vec<ComponentFile>,
     /// Where the `archive_member` files come from.
     pub archive: Option<ComponentArchive>,
@@ -209,6 +231,11 @@ impl ModelCatalogEntry {
             install_dir: "parakeet-tdt_ctc-0.6b-ja-int8".into(),
             model_type: Some(LocalModelType::NemoCtc),
             language: Some("ja".into()),
+            languages: codes(&["ja"]),
+            family: "parakeet".into(),
+            streaming: false,
+            size_label: "0.6B".into(),
+            speed: "medium".into(),
             files: vec![
                 file("model.int8.onnx", "3addd00ef5bd1742078389e540b77394e4a508bdf2f4c9ad1b4a76d93e76598e", 655_542_604),
                 file("tokens.txt", "732f64c53909f2620c713f4106b487d92e6f54a6915b3cd3d1dbd32f9f4f392a", 28_557),
@@ -226,6 +253,11 @@ impl ModelCatalogEntry {
             install_dir: "parakeet-tdt-0.6b-v3-int8".into(),
             model_type: Some(LocalModelType::NemoTransducer),
             language: Some("en".into()),
+            languages: codes(&["en", "es", "fr", "de", "pt", "it", "ru"]),
+            family: "parakeet".into(),
+            streaming: false,
+            size_label: "0.6B".into(),
+            speed: "medium".into(),
             files: vec![
                 file("encoder.int8.onnx", "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8", 653_312_901),
                 file("decoder.int8.onnx", "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5", 11_845_274),
@@ -249,6 +281,11 @@ impl ModelCatalogEntry {
             install_dir: "x-asr-zh-en-punct-int8".into(),
             model_type: Some(LocalModelType::Transducer),
             language: Some("zh".into()),
+            languages: codes(&["zh", "en"]),
+            family: "x-asr".into(),
+            streaming: false,
+            size_label: "0.16B".into(),
+            speed: "fast".into(),
             files: vec![
                 file("encoder.int8.onnx", "encoder-epoch-99-avg-1.int8.onnx", "fe0198b52626f2a1012ebb6d6a7259c5137c4c964f3a524135e353f4687b5d14", 161_744_450),
                 file("decoder.onnx", "decoder-epoch-99-avg-1.onnx", "a9fe7c320337e6f510809c028a8accf074d45f42aab852e2d29830babc41a3f9", 11_309_084),
@@ -270,6 +307,11 @@ impl ModelCatalogEntry {
             install_dir: "nemotron-3.5-asr-streaming-0.6b-560ms-int8".into(),
             model_type: Some(LocalModelType::NemoStreamingTransducer),
             language: Some("ja".into()),
+            languages: codes(&["zh", "en", "ja", "ko", "es", "fr", "de", "pt", "it", "ru", "ar", "hi", "vi", "tr"]),
+            family: "nemotron".into(),
+            streaming: true,
+            size_label: "0.6B".into(),
+            speed: "medium".into(),
             files: vec![
                 file(
                     "encoder.int8.onnx",
@@ -307,6 +349,11 @@ impl ModelCatalogEntry {
             install_dir: "nemotron-speech-streaming-en-0.6b-560ms-int8".into(),
             model_type: Some(LocalModelType::NemoStreamingBpeTransducer),
             language: Some("en".into()),
+            languages: codes(&["en"]),
+            family: "nemotron".into(),
+            streaming: true,
+            size_label: "0.6B".into(),
+            speed: "medium".into(),
             files: vec![
                 file(
                     "encoder.int8.onnx",
@@ -344,6 +391,11 @@ impl ModelCatalogEntry {
             install_dir: "x-asr-160ms-streaming-zh-en-punct-int8".into(),
             model_type: Some(LocalModelType::StreamingTransducer),
             language: Some("zh".into()),
+            languages: codes(&["zh", "en"]),
+            family: "x-asr".into(),
+            streaming: true,
+            size_label: "0.16B".into(),
+            speed: "fast".into(),
             files: vec![
                 file(
                     "encoder.int8.onnx",
@@ -382,6 +434,11 @@ impl ModelCatalogEntry {
             install_dir: String::new(),
             model_type: None,
             language: None,
+            languages: codes(&[]),
+            family: "silero".into(),
+            streaming: false,
+            size_label: "".into(),
+            speed: "fast".into(),
             files: vec![ComponentFile::new(
                 "silero_vad.onnx",
                 format!("{SHERPA_RELEASES}/asr-models/silero_vad.onnx"),
@@ -401,6 +458,11 @@ impl ModelCatalogEntry {
             install_dir: "m2m100-418m-int8".into(),
             model_type: None,
             language: None,
+            languages: codes(&kiku_core::LOCAL_LANGUAGES),
+            family: "m2m100".into(),
+            streaming: false,
+            size_label: "418M".into(),
+            speed: "medium".into(),
             files: vec![
                 file(
                     "encoder.int8.onnx",
@@ -443,6 +505,11 @@ impl ModelCatalogEntry {
             install_dir: "tinyasr-ja".into(),
             model_type: Some(LocalModelType::TinyAsrOffline),
             language: Some("ja".into()),
+            languages: codes(&["ja"]),
+            family: "tinyasr".into(),
+            streaming: false,
+            size_label: "tiny".into(),
+            speed: "fast".into(),
             files: vec![
                 ComponentFile::new_gzipped(
                     "ja.tzf",
@@ -466,6 +533,11 @@ impl ModelCatalogEntry {
             install_dir: "tinyasr-en-ru-uk".into(),
             model_type: Some(LocalModelType::TinyAsrOffline),
             language: Some("en".into()),
+            languages: codes(&["en", "ru"]),
+            family: "tinyasr".into(),
+            streaming: false,
+            size_label: "tiny".into(),
+            speed: "fast".into(),
             files: vec![
                 ComponentFile::new_gzipped(
                     "en-ru-uk.tzf",
@@ -489,6 +561,11 @@ impl ModelCatalogEntry {
             install_dir: "tinyasr-zh".into(),
             model_type: Some(LocalModelType::TinyAsrOffline),
             language: Some("zh".into()),
+            languages: codes(&["zh"]),
+            family: "tinyasr".into(),
+            streaming: false,
+            size_label: "tiny".into(),
+            speed: "fast".into(),
             files: vec![
                 ComponentFile::new_gzipped(
                     "zh.tzf",
@@ -512,6 +589,11 @@ impl ModelCatalogEntry {
             install_dir: "speaker".into(),
             model_type: None,
             language: None,
+            languages: codes(&[]),
+            family: "3d-speaker".into(),
+            streaming: false,
+            size_label: "".into(),
+            speed: "fast".into(),
             files: vec![ComponentFile::new(
                 "3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx",
                 // "recongition" is the release tag's actual spelling.
@@ -578,10 +660,10 @@ impl ModelCatalog {
         Self { model_directory }
     }
 
-    /// Every known component, local recognition models first (in local-language order; for each
-    /// language the standard offline model, then the streaming one, then TinyASR).
+    /// Every known component, local recognition models first (those of earlier versions in their
+    /// old order, then SenseVoice, Whisper and the further TinyASR packs).
     pub fn entries() -> Vec<ModelCatalogEntry> {
-        vec![
+        let mut entries = vec![
             ModelCatalogEntry::parakeet_ja(),
             ModelCatalogEntry::nemotron_ja(),
             ModelCatalogEntry::tinyasr_ja(),
@@ -591,69 +673,73 @@ impl ModelCatalog {
             ModelCatalogEntry::xasr_zh(),
             ModelCatalogEntry::xasr_zh_streaming(),
             ModelCatalogEntry::tinyasr_zh(),
-            ModelCatalogEntry::silero_vad(),
-            ModelCatalogEntry::speaker_campplus(),
-            ModelCatalogEntry::m2m100_418m(),
-        ]
+        ];
+        entries.extend(engines::added_entries());
+        entries.extend([ModelCatalogEntry::silero_vad(), ModelCatalogEntry::speaker_campplus(), ModelCatalogEntry::m2m100_418m()]);
+        entries
     }
 
-    /// The local recognition models of a local recognition language (`ja`, `en`, `zh`; anything
-    /// else is treated as Japanese, see [`kiku_core::local_language`]): standard offline first,
-    /// then streaming, then TinyASR.
+    /// The local recognition models serving `language`, preferred first; none for an unknown
+    /// language.
     pub fn local_models_for(language: &str) -> Vec<ModelCatalogEntry> {
-        let language = kiku_core::local_language(language);
-        let mut models: Vec<ModelCatalogEntry> = Self::entries_of(ComponentKind::LocalAsrModel)
-            .into_iter()
-            .filter(|e| e.language.as_deref() == Some(language))
-            .collect();
+        let Some(language) = kiku_core::local_language(language) else { return Vec::new() };
+        let mut models: Vec<ModelCatalogEntry> =
+            Self::entries_of(ComponentKind::LocalAsrModel).into_iter().filter(|e| e.serves(language)).collect();
+        models.sort_by_key(|e| e.preference(language));
         // Installed models that only the online list names (none unless the app enabled it).
         models.extend(crate::market::registered_for(language));
         models
     }
 
-    /// The default local model of a language: its standard offline model (not TinyASR, not
-    /// streaming).
-    pub fn local_model_for(language: &str) -> ModelCatalogEntry {
-        Self::local_models_for(language)
+    /// The languages `entry` can be chosen for, in table order.
+    pub fn languages_of(entry: &ModelCatalogEntry) -> Vec<&'static str> {
+        if entry.kind != ComponentKind::LocalAsrModel {
+            return Vec::new();
+        }
+        kiku_core::LOCAL_LANGUAGES
             .into_iter()
-            .find(|e| !e.is_streaming() && !e.is_tinyasr())
-            .expect("every local language has a standard offline model")
+            .filter(|l| Self::local_models_for(l).iter().any(|e| e.component_id == entry.component_id))
+            .collect()
     }
 
-    /// The streaming local model of a language.
-    pub fn streaming_model_for(language: &str) -> ModelCatalogEntry {
-        Self::local_models_for(language)
-            .into_iter()
-            .find(ModelCatalogEntry::is_streaming)
-            .expect("every local language has a streaming model")
+    /// The default local model of a language: its first standard offline model (not TinyASR,
+    /// not streaming).
+    pub fn local_model_for(language: &str) -> Option<ModelCatalogEntry> {
+        Self::local_models_for(language).into_iter().find(|e| !e.is_streaming() && !e.is_tinyasr())
     }
 
-    /// The TinyASR local model of a language.
-    pub fn tinyasr_model_for(language: &str) -> ModelCatalogEntry {
-        Self::local_models_for(language)
-            .into_iter()
-            .find(ModelCatalogEntry::is_tinyasr)
-            .expect("every local language has a TinyASR model")
+    /// The first streaming local model of a language.
+    pub fn streaming_model_for(language: &str) -> Option<ModelCatalogEntry> {
+        Self::local_models_for(language).into_iter().find(ModelCatalogEntry::is_streaming)
     }
 
-    /// The model `selected` names when it is a model of `language`, else the language's default.
-    pub fn chosen_local_model(language: &str, selected: Option<&str>) -> ModelCatalogEntry {
-        let models = Self::local_models_for(language);
-        selected
-            .and_then(|id| models.iter().find(|e| e.component_id.eq_ignore_ascii_case(id.trim())))
-            .cloned()
-            .unwrap_or_else(|| Self::local_model_for(language))
+    /// The first TinyASR local model of a language.
+    pub fn tinyasr_model_for(language: &str) -> Option<ModelCatalogEntry> {
+        Self::local_models_for(language).into_iter().find(ModelCatalogEntry::is_tinyasr)
+    }
+
+    /// The model `selected` names, when it serves `language`.
+    pub fn selected_local_model(language: &str, selected: Option<&str>) -> Option<ModelCatalogEntry> {
+        let id = selected?.trim();
+        Self::local_models_for(language).into_iter().find(|e| e.component_id.eq_ignore_ascii_case(id))
+    }
+
+    /// The model `selected` names when it serves `language`, else the language's default.
+    pub fn chosen_local_model(language: &str, selected: Option<&str>) -> Option<ModelCatalogEntry> {
+        Self::selected_local_model(language, selected)
+            .or_else(|| Self::local_model_for(language))
+            .or_else(|| Self::local_models_for(language).into_iter().next())
     }
 
     /// The model to run for `language`: the chosen one ([`Self::chosen_local_model`]) when
-    /// `installed`, else the language's other installed model, else the chosen one (which then
-    /// reports "not installed"). Never changes the user's choice; only what runs now.
-    pub fn resolve_local_model(language: &str, selected: Option<&str>, installed: impl Fn(&ModelCatalogEntry) -> bool) -> ModelCatalogEntry {
-        let chosen = Self::chosen_local_model(language, selected);
+    /// `installed`, else the first other installed model serving it, else none. Never changes
+    /// the user's choice; only what runs now.
+    pub fn resolve_local_model(language: &str, selected: Option<&str>, installed: impl Fn(&ModelCatalogEntry) -> bool) -> Option<ModelCatalogEntry> {
+        let chosen = Self::chosen_local_model(language, selected)?;
         if installed(&chosen) {
-            return chosen;
+            return Some(chosen);
         }
-        Self::local_models_for(language).into_iter().find(|e| e.component_id != chosen.component_id && installed(e)).unwrap_or(chosen)
+        Self::local_models_for(language).into_iter().find(|e| e.component_id != chosen.component_id && installed(e))
     }
 
     /// The entries of one kind (e.g. the choices for the local model selector).
@@ -733,8 +819,9 @@ mod tests {
     #[test]
     fn catalog_ids_are_stable_and_every_file_is_pinned() {
         let ids: Vec<String> = ModelCatalog::entries().into_iter().map(|e| e.component_id).collect();
+        assert_eq!(ids.iter().collect::<std::collections::HashSet<_>>().len(), ids.len(), "ids are unique");
         assert_eq!(
-            ids,
+            [&ids[..9], &ids[ids.len() - 3..]].concat(),
             [
                 PARAKEET_JA,
                 NEMOTRON_JA,
@@ -786,7 +873,7 @@ mod tests {
         // or models already on disk would stop being found.
         let dirs: Vec<String> = ModelCatalog::entries_of(ComponentKind::LocalAsrModel).into_iter().map(|e| e.install_dir).collect();
         assert_eq!(
-            dirs,
+            dirs[..9],
             [
                 "parakeet-tdt_ctc-0.6b-ja-int8",
                 "nemotron-3.5-asr-streaming-0.6b-560ms-int8",
@@ -828,19 +915,25 @@ mod tests {
     }
 
     #[test]
-    fn every_local_language_has_an_offline_default_streaming_and_tinyasr_model_with_the_files_their_loaders_need() {
-        for lang in kiku_core::LOCAL_LANGUAGES {
+    fn every_local_language_has_an_offline_default_and_tinyasr_model_with_the_files_their_loaders_need() {
+        for lang in ["ja", "en", "zh"] {
             let models = ModelCatalog::local_models_for(lang);
-            assert_eq!(models.len(), 3, "{lang}");
             assert!(!models[0].is_streaming() && !models[0].is_tinyasr(), "{lang}: standard offline first");
             assert!(models[1].is_streaming(), "{lang}: streaming second");
             assert!(models[2].is_tinyasr(), "{lang}: TinyASR third");
-            assert_eq!(ModelCatalog::local_model_for(lang).component_id, models[0].component_id);
-            assert_eq!(ModelCatalog::streaming_model_for(lang).component_id, models[1].component_id);
-            assert_eq!(ModelCatalog::tinyasr_model_for(lang).component_id, models[2].component_id);
+            assert_eq!(ModelCatalog::local_model_for(lang).unwrap().component_id, models[0].component_id);
+            assert_eq!(ModelCatalog::streaming_model_for(lang).unwrap().component_id, models[1].component_id);
+            assert_eq!(ModelCatalog::tinyasr_model_for(lang).unwrap().component_id, models[2].component_id);
+        }
+        for lang in kiku_core::LOCAL_LANGUAGES {
+            let models = ModelCatalog::local_models_for(lang);
+            assert!(ModelCatalog::local_model_for(lang).is_some(), "{lang}");
+            assert!(ModelCatalog::tinyasr_model_for(lang).is_some(), "{lang}");
             for entry in &models {
+                assert!(entry.languages.iter().any(|l| l == lang));
                 let needed: &[&str] = match entry.model_type.unwrap() {
-                    LocalModelType::NemoCtc => &["model.int8.onnx", "tokens.txt"],
+                    LocalModelType::NemoCtc | LocalModelType::SenseVoice => &["model.int8.onnx", "tokens.txt"],
+                    LocalModelType::Whisper => &["encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"],
                     LocalModelType::NemoTransducer | LocalModelType::NemoStreamingTransducer | LocalModelType::NemoStreamingBpeTransducer => {
                         &["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"]
                     }
@@ -858,16 +951,23 @@ mod tests {
                 }
             }
         }
-        assert_eq!(ModelCatalog::local_model_for("ja").component_id, PARAKEET_JA);
-        assert_eq!(ModelCatalog::local_model_for("en").component_id, PARAKEET_EN);
-        assert_eq!(ModelCatalog::local_model_for("zh-CN").component_id, XASR_ZH);
-        assert_eq!(ModelCatalog::local_model_for("auto").component_id, PARAKEET_JA);
-        assert_eq!(ModelCatalog::streaming_model_for("ja").component_id, NEMOTRON_JA);
-        assert_eq!(ModelCatalog::streaming_model_for("en-US").component_id, NEMOTRON_EN);
-        assert_eq!(ModelCatalog::streaming_model_for("zh").component_id, XASR_ZH_STREAMING);
-        assert_eq!(ModelCatalog::tinyasr_model_for("ja").component_id, TINYASR_JA);
-        assert_eq!(ModelCatalog::tinyasr_model_for("en").component_id, TINYASR_EN);
-        assert_eq!(ModelCatalog::tinyasr_model_for("zh").component_id, TINYASR_ZH);
+        let id = |e: Option<ModelCatalogEntry>| e.map(|e| e.component_id).unwrap_or_default();
+        assert_eq!(id(ModelCatalog::local_model_for("ja")), PARAKEET_JA);
+        assert_eq!(id(ModelCatalog::local_model_for("en")), PARAKEET_EN);
+        assert_eq!(id(ModelCatalog::local_model_for("zh-CN")), XASR_ZH);
+        assert_eq!(id(ModelCatalog::local_model_for("fr")), PARAKEET_EN);
+        assert_eq!(id(ModelCatalog::local_model_for("ko")), SENSEVOICE_SMALL);
+        assert_eq!(id(ModelCatalog::local_model_for("th")), WHISPER_SMALL);
+        assert!(ModelCatalog::local_model_for("auto").is_none() && ModelCatalog::local_models_for("").is_empty());
+        assert_eq!(id(ModelCatalog::streaming_model_for("ja")), NEMOTRON_JA);
+        assert_eq!(id(ModelCatalog::streaming_model_for("en-US")), NEMOTRON_EN);
+        assert_eq!(id(ModelCatalog::streaming_model_for("zh")), XASR_ZH_STREAMING);
+        assert_eq!(id(ModelCatalog::streaming_model_for("de")), NEMOTRON_JA);
+        assert!(ModelCatalog::streaming_model_for("th").is_none());
+        assert_eq!(id(ModelCatalog::tinyasr_model_for("ja")), TINYASR_JA);
+        assert_eq!(id(ModelCatalog::tinyasr_model_for("en")), TINYASR_EN);
+        assert_eq!(id(ModelCatalog::tinyasr_model_for("zh")), TINYASR_ZH);
+        assert_eq!(id(ModelCatalog::tinyasr_model_for("ru")), TINYASR_EN);
         assert_eq!(ModelCatalogEntry::parakeet_ja().model_type, Some(LocalModelType::NemoCtc));
         assert_eq!(ModelCatalogEntry::nemotron_en().model_type, Some(LocalModelType::NemoStreamingBpeTransducer));
         assert_eq!(ModelCatalogEntry::tinyasr_ja().model_type, Some(LocalModelType::TinyAsrOffline));
@@ -887,17 +987,23 @@ mod tests {
         let none = |_: &ModelCatalogEntry| false;
         let all = |_: &ModelCatalogEntry| true;
         let only = |id: &'static str| move |e: &ModelCatalogEntry| e.component_id == id;
+        let run = |l: &str, s: Option<&str>, f: &dyn Fn(&ModelCatalogEntry) -> bool| ModelCatalog::resolve_local_model(l, s, f).map(|e| e.component_id);
+        let is = |id: &str| Some(id.to_string());
         // No choice (old settings): the offline default.
-        assert_eq!(ModelCatalog::resolve_local_model("ja", None, all).component_id, PARAKEET_JA);
-        assert_eq!(ModelCatalog::resolve_local_model("ja", Some(NEMOTRON_JA), all).component_id, NEMOTRON_JA);
+        assert_eq!(run("ja", None, &all), is(PARAKEET_JA));
+        assert_eq!(run("ja", Some(NEMOTRON_JA), &all), is(NEMOTRON_JA));
         // A choice that is not a model of the language is ignored.
-        assert_eq!(ModelCatalog::chosen_local_model("ja", Some(NEMOTRON_EN)).component_id, PARAKEET_JA);
-        assert_eq!(ModelCatalog::chosen_local_model("en", Some(" Nemotron-Speech-Streaming-EN-0.6b-560ms ")).component_id, NEMOTRON_EN);
-        // The chosen model is missing: the other installed one runs; neither: the chosen one.
-        assert_eq!(ModelCatalog::resolve_local_model("ja", None, only(NEMOTRON_JA)).component_id, NEMOTRON_JA);
-        assert_eq!(ModelCatalog::resolve_local_model("zh", Some(XASR_ZH_STREAMING), only(XASR_ZH)).component_id, XASR_ZH);
-        assert_eq!(ModelCatalog::resolve_local_model("zh", Some(XASR_ZH_STREAMING), none).component_id, XASR_ZH_STREAMING);
-        assert_eq!(ModelCatalog::resolve_local_model("en", None, none).component_id, PARAKEET_EN);
+        assert_eq!(ModelCatalog::chosen_local_model("ja", Some(NEMOTRON_EN)).unwrap().component_id, PARAKEET_JA);
+        assert_eq!(ModelCatalog::chosen_local_model("en", Some(" Nemotron-Speech-Streaming-EN-0.6b-560ms ")).unwrap().component_id, NEMOTRON_EN);
+        // The chosen model is missing: another installed one runs; none installed: none.
+        assert_eq!(run("ja", None, &only(NEMOTRON_JA)), is(NEMOTRON_JA));
+        assert_eq!(run("zh", Some(XASR_ZH_STREAMING), &only(XASR_ZH)), is(XASR_ZH));
+        assert_eq!(run("zh", Some(XASR_ZH_STREAMING), &none), None);
+        assert_eq!(run("en", None, &none), None);
+        assert_eq!(run("auto", None, &all), None);
+        // One multilingual model serves each of its languages and no other.
+        assert_eq!(run("ko", None, &only(SENSEVOICE_SMALL)), is(SENSEVOICE_SMALL));
+        assert_eq!(run("fr", None, &only(SENSEVOICE_SMALL)), None);
     }
 
     #[test]
@@ -905,13 +1011,14 @@ mod tests {
         assert_eq!(ModelCatalog::find(" Nemotron-3.5-ASR-streaming-0.6b-560ms ").unwrap().kind, ComponentKind::LocalAsrModel);
         assert_eq!(ModelCatalog::find("silero-vad").unwrap().files[0].name, "silero_vad.onnx");
         assert_eq!(ModelCatalog::find(" TinyASR-Ja ").unwrap().component_id, TINYASR_JA);
-        assert!(ModelCatalog::find("whisper-small").is_none());
+        assert!(ModelCatalog::find("whisper-huge").is_none());
         assert!(ModelCatalog::find("").is_none());
         let local: Vec<String> = ModelCatalog::entries_of(ComponentKind::LocalAsrModel).into_iter().map(|e| e.component_id).collect();
         assert_eq!(
-            local,
+            local[..9],
             [PARAKEET_JA, NEMOTRON_JA, TINYASR_JA, PARAKEET_EN, NEMOTRON_EN, TINYASR_EN, XASR_ZH, XASR_ZH_STREAMING, TINYASR_ZH]
         );
+        assert_eq!(local.len(), 25);
     }
 
     #[test]

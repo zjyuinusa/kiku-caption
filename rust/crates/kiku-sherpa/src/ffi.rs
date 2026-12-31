@@ -404,6 +404,7 @@ api! {
     create_offline_stream_with_hotwords = "SherpaOnnxCreateOfflineStreamWithHotwords":
         fn(*const OfflineRecognizer, cstr) -> *const OfflineStream;
     destroy_offline_stream = "SherpaOnnxDestroyOfflineStream": fn(*const OfflineStream);
+    offline_stream_set_option = "SherpaOnnxOfflineStreamSetOption": fn(*const OfflineStream, cstr, cstr);
     accept_waveform_offline = "SherpaOnnxAcceptWaveformOffline": fn(*const OfflineStream, i32, *const c_float, i32);
     decode_offline_stream = "SherpaOnnxDecodeOfflineStream": fn(*const OfflineRecognizer, *const OfflineStream);
     get_offline_stream_result = "SherpaOnnxGetOfflineStreamResult":
@@ -472,6 +473,27 @@ mod tests {
             offset_of!(OfflineRecognizerConfig, ctc_fst_decoder_config),
             624
         );
+        type W = OfflineWhisperModelConfig;
+        assert_eq!(size_of::<W>(), 48);
+        assert_eq!(
+            [
+                offset_of!(W, encoder),
+                offset_of!(W, decoder),
+                offset_of!(W, language),
+                offset_of!(W, task),
+                offset_of!(W, tail_paddings),
+                offset_of!(W, enable_token_timestamps),
+                offset_of!(W, enable_segment_timestamps),
+            ],
+            [0, 8, 16, 24, 32, 36, 40]
+        );
+        type S = OfflineSenseVoiceModelConfig;
+        assert_eq!(size_of::<S>(), 24);
+        assert_eq!([offset_of!(S, model), offset_of!(S, language), offset_of!(S, use_itn)], [0, 8, 16]);
+        assert_eq!(offset_of!(OfflineModelConfig, whisper), 40);
+        assert_eq!(offset_of!(OfflineModelConfig, telespeech_ctc), 144);
+        assert_eq!(offset_of!(OfflineModelConfig, sense_voice), 152);
+        assert_eq!(offset_of!(OfflineModelConfig, moonshine), 176);
         assert_eq!(size_of::<OfflineRecognizerResult>(), 128);
         assert_eq!(size_of::<OnlineModelConfig>(), 144);
         assert_eq!(offset_of!(OnlineModelConfig, tokens), 48);

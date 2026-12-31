@@ -36,6 +36,12 @@ pub trait OfflineTranscriber: Send + Sync {
     /// support ignore it.
     fn set_hotwords(&self, _hotwords: &[String]) {}
 
+    /// True for a costly model that decodes one buffer at a time (Whisper). The caption pipeline
+    /// then starts no partial while a final waits and rests after each partial.
+    fn paces_partials(&self) -> bool {
+        false
+    }
+
     /// True when [`Self::open_stream`] works.
     fn is_streaming(&self) -> bool {
         false

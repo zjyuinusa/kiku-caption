@@ -396,6 +396,10 @@ impl ManifestEntry {
             // Always its own folder, named by the (validated) id.
             install_dir: self.id.clone(),
             model_type: Some(engine),
+            family: self.family.clone(),
+            streaming: engine.is_streaming(),
+            size_label: self.size_label.clone(),
+            speed: self.speed.clone(),
             files: self.component_files(),
             archive: self.component_archive(),
             ..template
@@ -424,11 +428,11 @@ impl ManifestEntry {
     }
 }
 
-/// Stores the languages of a model that is not built in on its catalog entry. The whole list
-/// is kept beside the entry ([`crate::market::registered_languages`]). When the catalog entry
-/// gains a `languages` list of its own, set it here too.
+/// Stores the languages of a model that is not built in on its catalog entry.
 fn set_entry_languages(entry: &mut ModelCatalogEntry, languages: &[String]) -> Option<()> {
-    entry.language = Some(languages.first()?.clone());
+    let first = languages.first()?;
+    entry.language = (languages.len() == 1).then(|| first.clone());
+    entry.languages = languages.to_vec();
     Some(())
 }
 

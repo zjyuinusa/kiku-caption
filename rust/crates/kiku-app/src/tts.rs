@@ -478,7 +478,7 @@ mod tests {
     fn license_text_is_the_official_openrail_m() {
         assert!(SUPERTONIC_LICENSE.starts_with("BigScience Open RAIL-M License"));
         assert!(SUPERTONIC_LICENSE.contains("Attachment A"));
-        assert_eq!(SUPERTONIC_LICENSE.len(), 15007);
+        assert_eq!(SUPERTONIC_LICENSE.replace("\r\n", "\n").len(), 15007, "unchanged, whatever the checkout does to line ends");
     }
 
     #[test]

@@ -4,7 +4,6 @@ use kiku_sherpa::SherpaRuntime;
 use kiku_voice::pipeline::Synthesize;
 use kiku_voice::supertonic::SupertonicEngine;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// An abandoned sentence must not hold up the next one.
@@ -15,7 +14,7 @@ async fn dropping_a_request_frees_the_engine() {
     }
     let model = PathBuf::from(std::env::var_os("KIKU_TTS_MODEL").expect("KIKU_TTS_MODEL"));
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().unwrap();
-    let runtime = Arc::new(SherpaRuntime::load(&SherpaRuntime::default_dir(&repo)).expect("runtime"));
+    let runtime = SherpaRuntime::load(&SherpaRuntime::default_dir(&repo)).expect("runtime");
     let engine = SupertonicEngine::start(runtime, model).expect("engine");
     engine.synthesize("Ready.", "en").await.expect("warm-up");
 

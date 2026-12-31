@@ -94,6 +94,9 @@ export interface Meeting {
   directory: string;
   recordingPath: string | null;
   hasRecording: boolean;
+  recordingIncomplete?: boolean;
+  recordingFromMs?: number | null;
+  recordingReason?: string | null;
   state: string;
   segmentCount: number;
   summaryExists: boolean;
@@ -750,6 +753,7 @@ export interface Events {
   "speaker-names-changed": string;
   "segment-changed": SegmentChange;
   "session-fault": string;
+  "recording-alert": { sessionId: string; kind: string; reason: string; fromMs: number };
   preflight: PreflightReport;
   "settings-changed": Settings;
   "overlay-visible": boolean;

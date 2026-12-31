@@ -28,6 +28,8 @@ class AppStore {
   toast = $state<{ text: string; kind: "ok" | "warn" | "bad" } | null>(null);
   /** Latest push-to-talk status. Null until a status call or a `voice` event succeeds. */
   voice = $state<VoiceStatus | null>(null);
+  /** Lasting recording warning for the current or just-finished meeting. */
+  recordingAlert = $state<{ sessionId: string; kind: string; reason: string; fromMs: number } | null>(null);
   /** Spotlight search. Ctrl+F in the main window; not a system-wide hotkey. */
   searchOpen = $state(false);
   /** Bumped on every open so the box refocuses when it is already open. */
@@ -123,6 +125,8 @@ class TimelineStore {
   }
 
   beginLive(meeting: Meeting) {
+    // A recording that failed to start is reported before its meeting is.
+    if (app.recordingAlert?.sessionId !== meeting.id) app.recordingAlert = null;
     this.meeting = meeting;
     this.entries = [];
     this.partial = "";
@@ -312,6 +316,9 @@ export function connect(): () => void {
       history.refresh();
     }),
     on("session-fault", (message) => app.notify(message, "bad")),
+    on("recording-alert", (alert) => {
+      app.recordingAlert = alert;
+    }),
     on("settings-changed", (s) => {
       const wasEnabled = app.settings?.VoiceEnabled;
       app.settings = s;

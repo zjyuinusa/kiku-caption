@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, clock, dateTime, errorText, localLanguage, type CapturePreview, type Meeting, type StartOptions } from "../api";
-  import { langName, t } from "../i18n.svelte";
+  import { langName, t, tOr } from "../i18n.svelte";
   import { app, history, timeline } from "../store.svelte";
   import { models } from "../models.svelte";
   import LanguagePicker from "../components/LanguagePicker.svelte";
@@ -38,6 +38,25 @@
   const voiceTarget = $derived(resolveVoiceTarget(s.VoiceTargetLanguage || "auto", voiceMeeting));
   const sameLanguage = $derived(!!source && source.toLowerCase() !== "auto" && source.toLowerCase() === target);
   const elapsed = $derived(meeting?.isLive && running ? clock(now - new Date(meeting.startedAt).getTime()) : "");
+  const recordingBanner = $derived.by(() => {
+    const alert = app.recordingAlert;
+    if (alert && (!meeting || meeting.id === alert.sessionId)) {
+      return recordingAlertText(alert.kind, alert.reason, alert.fromMs);
+    }
+    if (meeting && !meeting.isLive && meeting.recordingFromMs != null && (meeting.recordingIncomplete || !meeting.hasRecording)) {
+      const kind = meeting.recordingIncomplete ? "partial" : "failed";
+      return recordingAlertText(kind, meeting.recordingReason ?? "unknown", meeting.recordingFromMs);
+    }
+    return "";
+  });
+
+  function recordingAlertText(kind: string, reason: string, fromMs: number) {
+    const time = clock(fromMs);
+    const main =
+      kind === "partial" ? t("Recording.Partial", time) : kind === "failed" ? t("Recording.Failed") : t("Recording.Stopped", time);
+    const extra = tOr("Recording.Reason." + reason);
+    return extra ? `${main} ${extra}` : main;
+  }
 
   onMount(() => {
     void models.refresh();
@@ -251,6 +270,10 @@
     </div>
   {/if}
 
+  {#if recordingBanner}
+    <div class="notice warn" role="status">{recordingBanner}</div>
+  {/if}
+
   <div class="body" class:running>
     <section class="main card">
       <div class="meta">
@@ -325,7 +348,7 @@
               <span class="row small muted">
                 <span>{langName(m.language)}</span>
                 <span>· {m.segmentCount}</span>
-                {#if m.hasRecording}<span class="chip">{t("History.HasRecording")}</span>{/if}
+                {#if m.hasRecording}<span class="chip">{m.recordingIncomplete ? t("History.RecordingPartial") : t("History.HasRecording")}</span>{/if}
                 {#if m.summaryExists}<span class="chip ok">{t("History.HasSummary")}</span>{/if}
               </span>
             </button>

@@ -54,6 +54,10 @@ pub struct MeetingView {
     pub directory: String,
     pub recording_path: Option<String>,
     pub has_recording: bool,
+    /// Playable recording that did not finish cleanly.
+    pub recording_incomplete: bool,
+    pub recording_from_ms: Option<u64>,
+    pub recording_reason: Option<String>,
     pub state: String,
     pub segment_count: i64,
     pub summary_exists: bool,
@@ -67,13 +71,18 @@ impl MeetingView {
     pub fn from_stored(s: &StoredSession, is_live: bool) -> Self {
         let m = &s.session;
         let recording = m.recording_path.clone().filter(|p| !p.trim().is_empty());
+        let has_recording = crate::recording::has_usable_recording(recording.as_deref());
+        let status = crate::recording::load_status(std::path::Path::new(&m.output_directory));
         Self {
             id: id_n(&m.id),
             started_at: to_iso(&m.started_at),
             ended_at: m.ended_at.as_ref().map(to_iso),
             language: m.recognition_language.clone(),
             directory: m.output_directory.clone(),
-            has_recording: recording.as_deref().is_some_and(|p| std::path::Path::new(p).is_file()),
+            has_recording,
+            recording_incomplete: has_recording && status.as_ref().is_some_and(|s| s.incomplete),
+            recording_from_ms: status.as_ref().filter(|s| s.failed || s.incomplete).map(|s| s.from_ms),
+            recording_reason: status.as_ref().filter(|s| (s.failed || s.incomplete) && !s.reason.is_empty()).map(|s| s.reason.clone()),
             recording_path: recording,
             state: s.state.clone(),
             segment_count: s.segment_count,
@@ -219,6 +228,10 @@ mod tests {
         assert!(with.has_recording);
         let missing = MeetingView::from_stored(&session(&root, Some(&dir.path().join("gone.mp4").display().to_string())), false);
         assert!(!missing.has_recording);
+        let empty = dir.path().join("empty.mp4");
+        std::fs::write(&empty, b"").unwrap();
+        let zero = MeetingView::from_stored(&session(&root, Some(&empty.display().to_string())), false);
+        assert!(!zero.has_recording, "a 0-byte file is not a recording");
         let blank = MeetingView::from_stored(&session(&root, Some("  ")), true);
         assert!(!blank.has_recording && blank.recording_path.is_none() && blank.is_live);
         assert!(!with.summary_exists);

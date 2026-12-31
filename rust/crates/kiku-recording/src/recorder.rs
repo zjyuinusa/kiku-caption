@@ -4,6 +4,7 @@
 //! `start` and `stop` block (pipe connect up to 10 s, FFmpeg shutdown up to ~20 s); call them from
 //! a blocking context (e.g. `tokio::task::spawn_blocking`).
 
+use crate::failure::{sanitized_stderr_for_log, FailureReason, StderrTail};
 use crate::job::JobObject;
 use crate::pipe::{PipeServer, PipeWriteError, PipeWriter};
 use crate::mp4;
@@ -46,6 +47,7 @@ pub struct ScreenRecorder {
     child: Option<Child>,
     job: Option<JobObject>,
     stderr_thread: Option<JoinHandle<()>>,
+    stderr_tail: StderrTail,
     timeline: Option<Arc<AudioTimeline>>,
     clock: Instant,
     stop_flag: Arc<AtomicBool>,
@@ -75,6 +77,7 @@ impl ScreenRecorder {
             child: None,
             job: None,
             stderr_thread: None,
+            stderr_tail: StderrTail::new(),
             timeline: None,
             clock: Instant::now(),
             stop_flag: Arc::new(AtomicBool::new(false)),
@@ -119,9 +122,11 @@ impl ScreenRecorder {
             Err(e) => tracing::warn!(error = %e, "Job Object unavailable; relying on explicit kill"),
         }
         if let Some(err) = child.stderr.take() {
+            let tail = self.stderr_tail.clone();
             self.stderr_thread = Some(std::thread::spawn(move || {
                 for line in BufReader::new(err).lines().map_while(Result::ok) {
                     tracing::debug!(target: "ffmpeg", "{line}");
+                    tail.push(line);
                 }
             }));
         }
@@ -152,6 +157,32 @@ impl ScreenRecorder {
     /// True while FFmpeg is still running.
     pub fn is_running(&mut self) -> bool {
         self.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))
+    }
+
+    /// True while the picture is still being recorded. FFmpeg outlives a lost picture as long as
+    /// audio arrives, so [`is_running`](Self::is_running) alone is not enough.
+    pub fn is_capturing(&mut self) -> bool {
+        self.stderr_tail.capture_lost().is_none() && self.is_running()
+    }
+
+    /// True after [`stop`] has begun, so a watchdog can ignore the normal shutdown.
+    pub fn stop_requested(&self) -> bool {
+        self.stop_flag.load(Ordering::SeqCst) || self.result.is_some()
+    }
+
+    /// How long this recording has been running (from the FFmpeg launch / audio epoch).
+    pub fn elapsed(&self) -> Duration {
+        self.clock.elapsed()
+    }
+
+    /// Last FFmpeg stderr lines kept for classification. Window titles are not stripped here;
+    /// callers that log must use [`crate::failure::sanitized_stderr_for_log`].
+    pub fn stderr_lines(&self) -> Vec<String> {
+        self.stderr_tail.lines()
+    }
+
+    pub fn failure_reason(&self) -> FailureReason {
+        self.stderr_tail.classify()
     }
 
     pub fn audio_metrics(&self) -> Option<AudioTimelineMetrics> {
@@ -193,12 +224,25 @@ impl ScreenRecorder {
                 process::wait_timeout(child, Duration::from_secs(5));
             }
         }
-        let result = self.build_result();
         if let Some(t) = self.stderr_thread.take() {
             let _ = t.join();
         }
+        let result = self.build_result();
         self.job = None;
-        tracing::info!(complete = result.is_complete, exit = ?result.exit_code, bytes = result.file_size_bytes, "recording stopped");
+        if result.is_complete {
+            tracing::info!(complete = result.is_complete, exit = ?result.exit_code, bytes = result.file_size_bytes, "recording stopped");
+        } else {
+            let reason = result.failure_reason.unwrap_or(FailureReason::Unknown);
+            tracing::warn!(
+                complete = result.is_complete,
+                playable = result.is_playable,
+                exit = ?result.exit_code,
+                bytes = result.file_size_bytes,
+                reason = reason.as_str(),
+                stderr = %sanitized_stderr_for_log(&self.stderr_tail.lines()),
+                "recording stopped"
+            );
+        }
         self.result = Some(result.clone());
         result
     }
@@ -208,20 +252,24 @@ impl ScreenRecorder {
         let exit_code = self.child.as_mut().and_then(|c| c.try_wait().ok().flatten()).and_then(|s| s.code());
         let size = std::fs::metadata(&o.output_path).map(|m| m.len()).unwrap_or(0);
         let info = if size > 0 { mp4::inspect(&o.output_path) } else { None };
+        let playable = info.as_ref().is_some_and(mp4::Mp4Info::is_playable);
         let exit_ok = matches!(exit_code, Some(0) | Some(255)); // 'q' / SIGINT-style clean stops
         let (is_complete, message) = if size == 0 {
             (false, "输出为 0 字节，录制失败。")
         } else {
-            let complete = exit_ok && info.as_ref().is_some_and(mp4::Mp4Info::is_playable);
+            let complete = exit_ok && playable && self.stderr_tail.capture_lost().is_none();
             let msg = if complete {
                 "录制完成，MP4 可播放。"
             } else if info.is_none() {
                 "无法读取 MP4 进行校验，标记为可能不完整。"
+            } else if playable {
+                "MP4 可播放，但录制没有正常结束，标记为不完整。"
             } else {
                 "MP4 校验未通过（可能不可播放或缺少视频流）。"
             };
             (complete, msg)
         };
+        let failure_reason = if is_complete { None } else { Some(self.stderr_tail.classify()) };
         RecordingResult {
             output_path: o.output_path.clone(),
             is_complete,
@@ -231,6 +279,8 @@ impl ScreenRecorder {
             video_duration: info.as_ref().and_then(|p| p.video_duration),
             audio_duration: info.as_ref().and_then(|p| p.audio_duration),
             message: message.into(),
+            is_playable: playable,
+            failure_reason,
         }
     }
 
@@ -245,6 +295,9 @@ impl ScreenRecorder {
             let _ = c.kill();
             let _ = c.wait();
         }
+        if let Some(t) = self.stderr_thread.take() {
+            let _ = t.join();
+        }
         self.job = None;
         self.result = Some(RecordingResult {
             output_path: self.options.output_path.clone(),
@@ -255,6 +308,8 @@ impl ScreenRecorder {
             video_duration: None,
             audio_duration: None,
             message: "录制启动失败。".into(),
+            is_playable: false,
+            failure_reason: Some(self.stderr_tail.classify()),
         });
     }
 }

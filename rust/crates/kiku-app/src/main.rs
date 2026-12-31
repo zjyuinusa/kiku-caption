@@ -9,6 +9,7 @@ mod logging;
 mod market;
 mod materials;
 mod minutes;
+mod recording;
 mod search;
 #[cfg(test)]
 mod smoke;

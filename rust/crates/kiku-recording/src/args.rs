@@ -78,6 +78,8 @@ pub fn build(
         "h264_qsv" => push(&["-global_quality", "25"]),
         _ => {}
     }
+    // 4:2:0 encoders refuse odd sizes, which windows often have: drop the last row/column.
+    push(&["-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0"]);
     push(&["-pix_fmt", "yuv420p", "-r", &fps]);
     if audio {
         push(&["-c:a", "aac", "-b:a", "96k", "-ar", &rate, "-ac", &channels]);
@@ -107,6 +109,7 @@ mod tests {
         assert!(joined.starts_with("-hide_banner -loglevel warning -y -thread_queue_size 1024 -f gdigrab -framerate 15 -i desktop"));
         assert!(joined.contains(r"-f s16le -ar 16000 -ac 1 -i \\.\pipe\kiku-audio-x"));
         assert!(joined.contains("-map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 23"));
+        assert!(joined.contains("-vf crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0"));
         assert!(joined.contains("-c:a aac -b:a 96k"));
         assert_eq!(args.last().unwrap(), r"C:\out dir\rec.mp4");
     }

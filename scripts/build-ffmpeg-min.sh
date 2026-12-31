@@ -61,7 +61,7 @@ cd "$src"
   --enable-encoder=libx264,h264_qsv,aac,pcm_s16le,wrapped_avframe \
   --enable-muxer=mp4,mov,wav,null \
   --enable-parser=h264,aac \
-  --enable-filter=buffer,abuffer,buffersink,abuffersink,scale,format,aformat,aresample,null,anull,color,fps,setpts,asetpts,trim,atrim,hwupload,silencedetect \
+  --enable-filter=buffer,abuffer,buffersink,abuffersink,scale,crop,format,aformat,aresample,null,anull,color,fps,setpts,asetpts,trim,atrim,hwupload,silencedetect \
   --enable-swscale --enable-swresample --enable-avfilter --enable-avdevice
 
 make -j"$(nproc)"

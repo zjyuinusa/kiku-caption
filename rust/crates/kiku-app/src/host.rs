@@ -13,7 +13,7 @@ use kiku_core::time::now_local;
 use kiku_core::{
     MeetingSession, SessionTranslationOptions, TranscriptSegment, TranscriptStatus, id_n,
 };
-use kiku_recording::{CaptureTargetType, RecordingAudio, RecordingOptions, ScreenRecorder};
+use kiku_recording::{CaptureTargetType, FailureReason, RecordingAudio, RecordingOptions, ScreenRecorder};
 use kiku_speech::CaptionEvent;
 use kiku_storage::build_session_directory;
 use serde::Deserialize;
@@ -44,6 +44,13 @@ pub struct Live {
     voice_task: Option<JoinHandle<()>>,
     /// Shared with [`AppState::voices`] so a rename during or just after the meeting can enroll.
     voices: Option<Arc<crate::voice_memory::MeetingVoices>>,
+    /// Recording was requested for this meeting (even if FFmpeg later died).
+    recording_wanted: bool,
+    recording_path: Option<PathBuf>,
+    /// One lasting notice per failure.
+    recording_alerted: Arc<AtomicBool>,
+    recording_from_ms: Arc<std::sync::Mutex<Option<u64>>>,
+    recording_reason: Arc<std::sync::Mutex<FailureReason>>,
 }
 
 /// Per-meeting choices from the start dialog; persisted so the next meeting starts the same way.
@@ -217,6 +224,7 @@ pub async fn start(
             if let Some(voices) = live.voices.clone() {
                 *state.voices.lock().unwrap_or_else(|p| p.into_inner()) = Some(voices);
             }
+            let watch_recording = live.recording_wanted;
             *state.live.lock().unwrap_or_else(|p| p.into_inner()) = Some(live);
             state
                 .machine
@@ -231,6 +239,9 @@ pub async fn start(
             if caps.speech_recognition_enabled {
                 crate::minutes::start_rolling(app, session_id);
                 spawn_health(app.clone(), session_id);
+            }
+            if recording_watch_needed(watch_recording) {
+                spawn_recording_watch(app.clone(), session_id);
             }
             Ok(report)
         }
@@ -262,6 +273,10 @@ async fn bring_up(
     let mut mixer = None;
     let mut captions = None;
     let mut recorder = None;
+    let recording_wanted = recording_path.is_some();
+    let recording_alerted = Arc::new(AtomicBool::new(false));
+    let recording_from_ms = Arc::new(std::sync::Mutex::new(None));
+    let recording_reason = Arc::new(std::sync::Mutex::new(FailureReason::Unknown));
     let mut events = None;
     let mut speech_guard = None;
     let mut voice_task = None;
@@ -306,9 +321,10 @@ async fn bring_up(
         if caps.recording_enabled
             && let (Some(rx), Some(path)) = (receivers.pop(), recording_path.clone())
         {
-            recorder = Some(
-                start_recorder(&state.base, &settings, path, RecordingAudio::Mixed(rx)).await?,
-            );
+            match start_recorder(&state.base, &settings, path, RecordingAudio::Mixed(rx)).await {
+                Ok(started) => recorder = Some(started),
+                Err(error) => note_recording_start_failed(app, session_id, &error, &recording_alerted, &recording_reason),
+            }
         }
         let (tx, rx) = mpsc::unbounded_channel();
         let session = engine
@@ -336,6 +352,7 @@ async fn bring_up(
             kept_voices = Some(voices);
         }
     } else if let Some(path) = recording_path.clone() {
+        // Recording is all this meeting does, so without it there is nothing to start.
         recorder =
             Some(start_recorder(&state.base, &settings, path, RecordingAudio::OwnLoopback).await?);
     }
@@ -352,7 +369,100 @@ async fn bring_up(
         language: language.to_string(),
         voice_task,
         voices: kept_voices,
+        recording_wanted,
+        recording_path: recording_path.clone(),
+        recording_alerted,
+        recording_from_ms,
+        recording_reason,
     })
+}
+
+fn note_recording_start_failed(
+    app: &AppHandle,
+    session_id: Uuid,
+    error: &str,
+    alerted: &AtomicBool,
+    reason_slot: &std::sync::Mutex<FailureReason>,
+) {
+    tracing::warn!(%error, "recording failed to start; captions continue");
+    let reason = classify_start_error(error);
+    *reason_slot.lock().unwrap_or_else(|p| p.into_inner()) = reason;
+    if !alerted.swap(true, Ordering::SeqCst) {
+        let _ = app.emit(
+            "recording-alert",
+            crate::recording::alert(&kiku_core::id_n(&session_id), "stopped", reason, 0),
+        );
+    }
+}
+
+fn recording_watch_needed(recording_wanted: bool) -> bool {
+    recording_wanted
+}
+
+fn classify_start_error(error: &str) -> FailureReason {
+    let lower = error.to_ascii_lowercase();
+    if lower.contains("窗口") || lower.contains("window") {
+        FailureReason::WindowClosed
+    } else if lower.contains("空间") || lower.contains("disk") {
+        FailureReason::DiskFull
+    } else if lower.contains("捕获") || lower.contains("capture") || lower.contains("屏幕") {
+        FailureReason::CaptureDenied
+    } else {
+        FailureReason::Unknown
+    }
+}
+
+/// How often a running meeting checks whether FFmpeg ended by itself.
+const RECORDING_WATCH_EVERY: Duration = Duration::from_millis(500);
+
+fn spawn_recording_watch(app: AppHandle, session_id: Uuid) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval_at(
+            tokio::time::Instant::now() + RECORDING_WATCH_EVERY,
+            RECORDING_WATCH_EVERY,
+        );
+        loop {
+            tick.tick().await;
+            let state = app.state::<AppState>();
+            let mut live = state.live.lock().unwrap_or_else(|p| p.into_inner());
+            let Some(live) = live.as_mut() else { break };
+            if live.session_id != session_id {
+                break;
+            }
+            if !live.recording_wanted {
+                break;
+            }
+            let Some(recorder) = live.recorder.as_mut() else {
+                // Start already failed and the notice was sent.
+                break;
+            };
+            if recorder.stop_requested() {
+                break;
+            }
+            if recorder.is_capturing() {
+                continue;
+            }
+            let from_ms = live.started_at.elapsed().as_millis() as u64;
+            let reason = recorder.failure_reason();
+            *live.recording_from_ms.lock().unwrap_or_else(|p| p.into_inner()) = Some(from_ms);
+            *live.recording_reason.lock().unwrap_or_else(|p| p.into_inner()) = reason;
+            let first = !live.recording_alerted.swap(true, Ordering::SeqCst);
+            let stderr = kiku_recording::failure::sanitized_stderr_for_log(&recorder.stderr_lines());
+            tracing::warn!(
+                reason = reason.as_str(),
+                from_ms,
+                stderr = %stderr,
+                "recording ended while the meeting continued"
+            );
+            if first {
+                let _ = app.emit(
+                    "recording-alert",
+                    crate::recording::alert(&kiku_core::id_n(&session_id), "stopped", reason, from_ms),
+                );
+            }
+            break;
+        }
+    });
 }
 
 /// How often a running meeting logs [`log_pipeline_health`].
@@ -629,9 +739,12 @@ pub async fn stop(state: &AppState, app: &AppHandle) -> Result<(), String> {
             // Joining the mix thread is blocking; keep it off the async worker and the UI thread.
             let _ = tokio::task::spawn_blocking(move || mixer.stop()).await;
         }
-        if let Some(recorder) = live.recorder.take() {
-            let _ = tokio::task::spawn_blocking(move || recorder.stop()).await;
-        }
+        let recording_result = if let Some(recorder) = live.recorder.take() {
+            tokio::task::spawn_blocking(move || recorder.stop()).await.ok()
+        } else {
+            None
+        };
+        finish_recording(app, &live, recording_result.as_ref());
         state.storage.stop_session(now_local());
         if let Ok(Some(stored)) = state.store.get_session(live.session_id) {
             let _ = app.emit("meeting", MeetingView::from_stored(&stored, false));
@@ -649,6 +762,66 @@ pub async fn stop(state: &AppState, app: &AppHandle) -> Result<(), String> {
     state.machine.try_transition(kiku_core::SessionState::Idle);
     publish_session(state, app);
     Ok(())
+}
+
+/// After stop: drop a 0-byte file, write the sidecar, and tell the UI once if the recording
+/// failed or is only partial. Captions are already saved; this never deletes a file with content.
+fn finish_recording(app: &AppHandle, live: &Live, result: Option<&kiku_recording::RecordingResult>) {
+    if !live.recording_wanted {
+        return;
+    }
+    let Some(path) = live.recording_path.as_ref() else { return };
+    crate::recording::remove_empty_recording(path);
+    let from_ms = live
+        .recording_from_ms
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .unwrap_or_else(|| live.started_at.elapsed().as_millis() as u64);
+    let mut status = if let Some(result) = result {
+        crate::recording::RecordingStatus::from_result(result, from_ms)
+    } else {
+        crate::recording::RecordingStatus {
+            complete: false,
+            playable: crate::recording::inspect_playable(path),
+            incomplete: false,
+            failed: true,
+            from_ms,
+            reason: live.recording_reason.lock().unwrap_or_else(|p| p.into_inner()).as_str().into(),
+        }
+    };
+    if crate::recording::inspect_playable(path) {
+        status.playable = true;
+        status.failed = false;
+        status.incomplete = !status.complete;
+    } else {
+        status.playable = false;
+        status.failed = true;
+        status.incomplete = false;
+        status.complete = false;
+    }
+    if status.reason.is_empty() && !status.complete {
+        status.reason = live.recording_reason.lock().unwrap_or_else(|p| p.into_inner()).as_str().into();
+    }
+    if let Some(dir) = path.parent()
+        && let Err(e) = crate::recording::save_status(dir, &status)
+    {
+        tracing::warn!(error = %e, "recording status was not saved");
+    }
+    if status.complete {
+        return;
+    }
+    let kind = if status.playable { "partial" } else { "failed" };
+    let reason = match status.reason.as_str() {
+        "capture_denied" => FailureReason::CaptureDenied,
+        "window_closed" => FailureReason::WindowClosed,
+        "disk_full" => FailureReason::DiskFull,
+        _ => FailureReason::Unknown,
+    };
+    tracing::warn!(kind, reason = reason.as_str(), from_ms, playable = status.playable, "meeting recording was not complete");
+    let _ = app.emit(
+        "recording-alert",
+        crate::recording::alert(&kiku_core::id_n(&live.session_id), kind, reason, from_ms),
+    );
 }
 
 fn publish_session(state: &AppState, app: &AppHandle) {
@@ -803,6 +976,19 @@ mod tests {
         let mut quiet = evaluate_preflight(&PreflightInputs { speech_recognition_requested: false, ..Default::default() });
         explain_missing_model(&mut quiet, "x".into());
         assert!(quiet.checks.iter().all(|c| c.detail != "x"), "recording only needs no model");
+    }
+
+    #[test]
+    fn recording_start_errors_map_to_plain_reasons() {
+        assert_eq!(classify_start_error("目标窗口不存在或已关闭。"), FailureReason::WindowClosed);
+        assert_eq!(classify_start_error("disk full"), FailureReason::DiskFull);
+        assert_eq!(classify_start_error("无法启动 FFmpeg 进程"), FailureReason::Unknown);
+    }
+
+    #[test]
+    fn recording_off_does_not_need_a_watch() {
+        assert!(!recording_watch_needed(false));
+        assert!(recording_watch_needed(true));
     }
 
     #[test]

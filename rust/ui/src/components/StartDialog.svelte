@@ -262,6 +262,12 @@
   const isWindow = $derived(captureType === "window");
   const hasInput = $derived(recordSystem || recordMic);
   const canStart = $derived(hasInput && (!isWindow || windowTitle.trim().length > 0));
+  const selectedPreview = $derived.by(() => {
+    if (isWindow) return windowCards.find((item) => item.id === windowTitle) ?? null;
+    if (screenId === "desktop") return screens.find((item) => item.desktop) ?? screens[0] ?? null;
+    return screens.find((item) => item.id === screenId) ?? null;
+  });
+  const captureMayFail = $derived(!loading && selectedPreview != null && !selectedPreview.thumbnail);
 
   function start() {
     stopMeter();
@@ -335,6 +341,7 @@
       {/if}
     </div>
     {#if isWindow && !windowTitle}<p class="notice warn small">{t("StartDialog.WindowRequired")}</p>{/if}
+    {#if captureMayFail}<p class="notice warn small">{t("StartDialog.CaptureMayFail")}</p>{/if}
   </section>
 
   <section class="group">

@@ -11,7 +11,7 @@ use kiku_core::parse_id;
 use kiku_recording::windows::enumerate_windows;
 use serde::Serialize;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -768,12 +768,7 @@ pub(crate) async fn open_playback(
         .get_session(sid)
         .map_err(|e| e.to_string())?
         .ok_or("会议不存在。")?;
-    if !stored
-        .session
-        .recording_path
-        .as_deref()
-        .is_some_and(|p| Path::new(p).is_file())
-    {
+    if !crate::recording::has_usable_recording(stored.session.recording_path.as_deref()) {
         return Err("这次会议没有录屏文件。".into());
     }
     let key = kiku_core::id_n(&sid);

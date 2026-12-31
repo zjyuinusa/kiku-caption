@@ -221,14 +221,23 @@ class ModelsStore {
     if (m.kind === "translation") await this.act(() => app.update({ TranslationEngine: "Local" }));
     else if (m.kind === "asr") await this.act(() => api.selectLocalModel(m.id, languages));
     else if (m.kind === "tts" && m.id === "windows-system-voices") await this.act(() => api.selectTtsEngine("Windows"));
+    else if (m.kind === "tts" && m.id === "supertonic-3") await this.act(() => api.selectTtsEngine("TtsModel"));
   }
 
   async actVoice(language: string, voiceId: string) {
     await this.act(() => api.setTtsVoice(language, voiceId));
   }
 
+  async actEngine(language: string, engine: string) {
+    await this.act(() => api.selectTtsForLanguage(language, engine));
+  }
+
   async useCloudTts() {
     await this.act(() => api.selectTtsEngine("Api"));
+  }
+
+  async ackLicense() {
+    await this.act(() => api.ackTtsLicense());
   }
 
   async uninstall(m: MarketModel) {

@@ -9,7 +9,7 @@
 #![allow(non_camel_case_types, dead_code)]
 
 use libloading::Library;
-use std::ffi::{c_char, c_float};
+use std::ffi::{c_char, c_float, c_void};
 
 pub type cstr = *const c_char;
 
@@ -366,6 +366,158 @@ pub struct SpeakerEmbeddingExtractorConfig {
     pub provider: cstr,
 }
 
+// ---------------------------------------------------------------- offline TTS
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OfflineTtsVitsModelConfig {
+    pub model: cstr,
+    pub lexicon: cstr,
+    pub tokens: cstr,
+    pub data_dir: cstr,
+    pub noise_scale: c_float,
+    pub noise_scale_w: c_float,
+    pub length_scale: c_float,
+    pub dict_dir: cstr,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OfflineTtsMatchaModelConfig {
+    pub acoustic_model: cstr,
+    pub vocoder: cstr,
+    pub lexicon: cstr,
+    pub tokens: cstr,
+    pub data_dir: cstr,
+    pub noise_scale: c_float,
+    pub length_scale: c_float,
+    pub dict_dir: cstr,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OfflineTtsKokoroModelConfig {
+    pub model: cstr,
+    pub voices: cstr,
+    pub tokens: cstr,
+    pub data_dir: cstr,
+    pub length_scale: c_float,
+    pub dict_dir: cstr,
+    pub lexicon: cstr,
+    pub lang: cstr,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OfflineTtsKittenModelConfig {
+    pub model: cstr,
+    pub voices: cstr,
+    pub tokens: cstr,
+    pub data_dir: cstr,
+    pub length_scale: c_float,
+    pub lexicon: cstr,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OfflineTtsZipvoiceModelConfig {
+    pub tokens: cstr,
+    pub encoder: cstr,
+    pub decoder: cstr,
+    pub vocoder: cstr,
+    pub data_dir: cstr,
+    pub lexicon: cstr,
+    pub feat_scale: c_float,
+    pub t_shift: c_float,
+    pub target_rms: c_float,
+    pub guidance_scale: c_float,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OfflineTtsPocketModelConfig {
+    pub lm_flow: cstr,
+    pub lm_main: cstr,
+    pub encoder: cstr,
+    pub decoder: cstr,
+    pub text_conditioner: cstr,
+    pub vocab_json: cstr,
+    pub token_scores_json: cstr,
+    pub voice_embedding_cache_capacity: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OfflineTtsSupertonicModelConfig {
+    pub duration_predictor: cstr,
+    pub text_encoder: cstr,
+    pub vector_estimator: cstr,
+    pub vocoder: cstr,
+    pub tts_json: cstr,
+    pub unicode_indexer: cstr,
+    pub voice_style: cstr,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OfflineTtsModelConfig {
+    pub vits: OfflineTtsVitsModelConfig,
+    pub num_threads: i32,
+    pub debug: i32,
+    pub provider: cstr,
+    pub matcha: OfflineTtsMatchaModelConfig,
+    pub kokoro: OfflineTtsKokoroModelConfig,
+    pub kitten: OfflineTtsKittenModelConfig,
+    pub zipvoice: OfflineTtsZipvoiceModelConfig,
+    pub pocket: OfflineTtsPocketModelConfig,
+    pub supertonic: OfflineTtsSupertonicModelConfig,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OfflineTtsConfig {
+    pub model: OfflineTtsModelConfig,
+    pub rule_fsts: cstr,
+    pub max_num_sentences: i32,
+    pub rule_fars: cstr,
+    pub silence_scale: c_float,
+}
+
+#[repr(C)]
+pub struct GeneratedAudio {
+    pub samples: *const c_float,
+    pub n: i32,
+    pub sample_rate: i32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct GenerationConfig {
+    pub silence_scale: c_float,
+    pub speed: c_float,
+    pub sid: i32,
+    pub reference_audio: *const c_float,
+    pub reference_audio_len: i32,
+    pub reference_sample_rate: i32,
+    pub reference_text: cstr,
+    pub num_steps: i32,
+    pub extra: cstr,
+    pub phoneme_codepoints: *const i32,
+    pub phoneme_codepoints_lens: *const i32,
+    pub phoneme_codepoints_num_sentences: i32,
+    pub tokens: *const cstr,
+    pub tokens_lens: *const i32,
+    pub tokens_num_sentences: i32,
+}
+
+pub type GeneratedAudioProgressCallbackWithArg =
+    unsafe extern "C" fn(samples: *const c_float, n: i32, p: c_float, arg: *mut c_void) -> i32;
+
+#[repr(C)]
+pub struct OfflineTts {
+    _p: [u8; 0],
+}
+
 // ---------------------------------------------------------------- function table
 
 macro_rules! api {
@@ -450,6 +602,16 @@ api! {
         fn(*const OnlineStream, i32, *const c_float, i32);
     online_stream_input_finished = "SherpaOnnxOnlineStreamInputFinished": fn(*const OnlineStream);
     destroy_online_stream = "SherpaOnnxDestroyOnlineStream": fn(*const OnlineStream);
+
+    create_offline_tts = "SherpaOnnxCreateOfflineTts":
+        fn(*const OfflineTtsConfig) -> *const OfflineTts;
+    destroy_offline_tts = "SherpaOnnxDestroyOfflineTts": fn(*const OfflineTts);
+    offline_tts_sample_rate = "SherpaOnnxOfflineTtsSampleRate": fn(*const OfflineTts) -> i32;
+    offline_tts_num_speakers = "SherpaOnnxOfflineTtsNumSpeakers": fn(*const OfflineTts) -> i32;
+    offline_tts_generate_with_config = "SherpaOnnxOfflineTtsGenerateWithConfig":
+        fn(*const OfflineTts, cstr, *const GenerationConfig, Option<GeneratedAudioProgressCallbackWithArg>, *mut c_void)
+            -> *const GeneratedAudio;
+    destroy_offline_tts_generated_audio = "SherpaOnnxDestroyOfflineTtsGeneratedAudio": fn(*const GeneratedAudio);
 }
 
 #[cfg(test)]
@@ -512,5 +674,47 @@ mod tests {
         assert_eq!(offset_of!(VadModelConfig, ten_vad), 56);
         assert_eq!(size_of::<SpeechSegment>(), 24);
         assert_eq!(size_of::<SpeakerEmbeddingExtractorConfig>(), 24);
+
+        assert_eq!(size_of::<OfflineTtsVitsModelConfig>(), 56);
+        assert_eq!(offset_of!(OfflineTtsVitsModelConfig, noise_scale), 32);
+        assert_eq!(offset_of!(OfflineTtsVitsModelConfig, dict_dir), 48);
+        assert_eq!(size_of::<OfflineTtsMatchaModelConfig>(), 56);
+        assert_eq!(offset_of!(OfflineTtsMatchaModelConfig, noise_scale), 40);
+        assert_eq!(offset_of!(OfflineTtsMatchaModelConfig, dict_dir), 48);
+        assert_eq!(size_of::<OfflineTtsKokoroModelConfig>(), 64);
+        assert_eq!(offset_of!(OfflineTtsKokoroModelConfig, length_scale), 32);
+        assert_eq!(offset_of!(OfflineTtsKokoroModelConfig, lang), 56);
+        assert_eq!(size_of::<OfflineTtsKittenModelConfig>(), 48);
+        assert_eq!(offset_of!(OfflineTtsKittenModelConfig, lexicon), 40);
+        assert_eq!(size_of::<OfflineTtsZipvoiceModelConfig>(), 64);
+        assert_eq!(offset_of!(OfflineTtsZipvoiceModelConfig, feat_scale), 48);
+        assert_eq!(offset_of!(OfflineTtsZipvoiceModelConfig, guidance_scale), 60);
+        assert_eq!(size_of::<OfflineTtsPocketModelConfig>(), 64);
+        assert_eq!(offset_of!(OfflineTtsPocketModelConfig, voice_embedding_cache_capacity), 56);
+        assert_eq!(size_of::<OfflineTtsSupertonicModelConfig>(), 56);
+        assert_eq!(offset_of!(OfflineTtsSupertonicModelConfig, voice_style), 48);
+        assert_eq!(size_of::<OfflineTtsModelConfig>(), 424);
+        assert_eq!(offset_of!(OfflineTtsModelConfig, num_threads), 56);
+        assert_eq!(offset_of!(OfflineTtsModelConfig, provider), 64);
+        assert_eq!(offset_of!(OfflineTtsModelConfig, matcha), 72);
+        assert_eq!(offset_of!(OfflineTtsModelConfig, kokoro), 128);
+        assert_eq!(offset_of!(OfflineTtsModelConfig, kitten), 192);
+        assert_eq!(offset_of!(OfflineTtsModelConfig, zipvoice), 240);
+        assert_eq!(offset_of!(OfflineTtsModelConfig, pocket), 304);
+        assert_eq!(offset_of!(OfflineTtsModelConfig, supertonic), 368);
+        assert_eq!(size_of::<OfflineTtsConfig>(), 456);
+        assert_eq!(offset_of!(OfflineTtsConfig, rule_fsts), 424);
+        assert_eq!(offset_of!(OfflineTtsConfig, max_num_sentences), 432);
+        assert_eq!(offset_of!(OfflineTtsConfig, rule_fars), 440);
+        assert_eq!(offset_of!(OfflineTtsConfig, silence_scale), 448);
+        assert_eq!(size_of::<GeneratedAudio>(), 16);
+        assert_eq!(offset_of!(GeneratedAudio, n), 8);
+        assert_eq!(offset_of!(GeneratedAudio, sample_rate), 12);
+        assert_eq!(size_of::<GenerationConfig>(), 104);
+        assert_eq!(offset_of!(GenerationConfig, sid), 8);
+        assert_eq!(offset_of!(GenerationConfig, reference_audio), 16);
+        assert_eq!(offset_of!(GenerationConfig, extra), 48);
+        assert_eq!(offset_of!(GenerationConfig, tokens), 80);
+        assert_eq!(offset_of!(GenerationConfig, tokens_num_sentences), 96);
     }
 }

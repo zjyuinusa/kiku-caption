@@ -10,6 +10,7 @@ publish.workspace = true
 kiku-ai = { path = "../kiku-ai" }
 kiku-audio = { path = "../kiku-audio" }
 kiku-core = { path = "../kiku-core" }
+kiku-sherpa = { path = "../kiku-sherpa" }
 kiku-speech = { path = "../kiku-speech" }
 serde.workspace = true
 serde_json.workspace = true

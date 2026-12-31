@@ -89,6 +89,8 @@ fn keep_api_settings(mut incoming: UserSettings, current: &UserSettings) -> User
     incoming.api_settings_version = current.api_settings_version;
     incoming.tts_engine = current.tts_engine.clone();
     incoming.tts_voices = current.tts_voices.clone();
+    incoming.tts_engines = current.tts_engines.clone();
+    incoming.tts_license_ack = current.tts_license_ack;
     incoming
 }
 
@@ -323,6 +325,9 @@ pub(crate) async fn download_model(
     state: State<'_, AppState>,
     which: String,
 ) -> Res<()> {
+    if which.trim().eq_ignore_ascii_case(kiku_components::SUPERTONIC_3) && !state.settings().tts_license_ack {
+        return Err("下载前请先阅读并确认 Supertonic 的使用条款。".into());
+    }
     let cancel = CancellationToken::new();
     *state
         .download_cancel
@@ -370,6 +375,11 @@ pub(crate) fn uninstall_model(state: State<AppState>, component_id: String) -> R
     if entry.kind == ComponentKind::TranslationModel {
         state.local_mt.unload();
     }
+    if entry.kind == ComponentKind::TtsModel {
+        if let Some(engine) = state.local_tts.lock().unwrap_or_else(|p| p.into_inner()).take() {
+            engine.unload();
+        }
+    }
     let removed = state.coordinator.uninstall(&entry).map_err(|e| format!("{}: {e}", e.code()));
     state.models_changed();
     removed?;
@@ -385,6 +395,9 @@ fn uninstall_allowed(settings: &UserSettings, entry: &ModelCatalogEntry, meeting
         ComponentKind::VadModel => Err("语音切分模型（VAD）是必需组件，不能卸载。".into()),
         ComponentKind::TranslationModel if settings.uses_local_translation() => {
             Err("翻译引擎正在使用本地模型，请先切换到云端 API 再卸载。".into())
+        }
+        ComponentKind::TtsModel if settings.uses_tts_model() => {
+            Err("语音合成正在使用这个本地模型，请先改用其他语音再卸载。".into())
         }
         _ if in_use => Err("这个模型正在使用中，识别结束后再卸载。".into()),
         _ => Ok(()),
@@ -938,6 +951,11 @@ mod tests {
         assert!(uninstall_allowed(&s, &entry(M2M100_418M), false, false).is_ok());
         s.translation_engine = "Local".into();
         assert!(uninstall_allowed(&s, &entry(M2M100_418M), false, false).is_err(), "local translation uses it");
+        use kiku_components::SUPERTONIC_3;
+        assert!(uninstall_allowed(&s, &entry(SUPERTONIC_3), false, false).is_ok());
+        s.tts_engine = "TtsModel".into();
+        s.normalize();
+        assert!(uninstall_allowed(&s, &entry(SUPERTONIC_3), false, false).is_err(), "local TTS uses it");
     }
 
     #[test]

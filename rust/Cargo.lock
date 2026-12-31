@@ -2433,6 +2433,7 @@ dependencies = [
  "kiku-ai",
  "kiku-audio",
  "kiku-core",
+ "kiku-sherpa",
  "kiku-speech",
  "libloading 0.8.9",
  "rand 0.9.5",

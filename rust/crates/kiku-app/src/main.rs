@@ -173,8 +173,12 @@ fn main() {
             voice::voice_test,
             tts::windows_tts_status,
             tts::select_tts_engine,
+            tts::select_tts_for_language,
             tts::set_tts_voice,
             tts::windows_tts_listen,
+            tts::supertonic_listen,
+            tts::ack_tts_license,
+            tts::tts_license_text,
             tts::open_windows_speech_settings,
         ])
         .build(tauri::generate_context!())

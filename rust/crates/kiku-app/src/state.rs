@@ -116,6 +116,8 @@ pub struct AppState {
     pub translation: Option<Arc<TranslationQueue>>,
     /// On-device M2M100; started on the first local translation.
     pub local_mt: Arc<LocalEngine>,
+    /// On-device Supertonic; started on the first local synthesis.
+    pub local_tts: Mutex<Option<kiku_voice::supertonic::SupertonicEngine>>,
     /// Live settings of the translation feature (its provider's URL, model, auth, ...).
     pub api: SharedSettings,
     /// Live settings of the speech-recognition feature (cloud API caption mode). With a streaming
@@ -287,6 +289,7 @@ impl AppState {
             store,
             translation,
             local_mt,
+            local_tts: Mutex::new(None),
             api,
             asr,
             asr_segments,
@@ -383,6 +386,13 @@ impl AppState {
         if feature == Feature::Tts && settings.uses_local_tts() {
             return FeatureStatus { config_ok: crate::tts::pipeline_tts_ready(self, settings), key_ok: true };
         }
+        self.cloud_feature_status(settings, feature)
+    }
+
+    /// Cloud provider readiness only. Local TTS readiness must not call [`Self::feature_status`]:
+    /// that path asks [`crate::tts::pipeline_tts_ready`], which would recurse when one language
+    /// stays on the API and another uses a local engine.
+    pub(crate) fn cloud_feature_status(&self, settings: &UserSettings, feature: Feature) -> FeatureStatus {
         let Some(resolved) = resolve(settings, feature) else { return FeatureStatus::default() };
         let live = live_feature_settings(settings, &self.secrets, feature);
         let scheme = if feature == Feature::Asr && resolved.asr_protocol.is_streaming() { "wss://" } else { "https://" };
@@ -402,6 +412,10 @@ impl AppState {
 
     pub(crate) fn model_installed(&self, id: &str) -> bool {
         ModelCatalog::find(id).is_some_and(|entry| self.coordinator.catalog().is_installed(&entry))
+    }
+
+    pub(crate) fn sherpa_runtime(&self) -> Result<Arc<SherpaRuntime>, String> {
+        self.sherpa.get().map_err(|e| e.to_string())
     }
 
     /// Loads the runtime if it is not already loaded. A missing or wrong DLL is a clear error.

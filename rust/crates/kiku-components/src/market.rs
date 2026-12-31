@@ -61,7 +61,7 @@ pub struct MarketView {
 pub struct MarketModel {
     pub id: String,
     pub family: String,
-    /// `asr`, `translation`, `vad`, `speaker`, or something this build does not know.
+    /// `asr`, `translation`, `vad`, `speaker`, `tts`, or something this build does not know.
     pub kind: String,
     pub engine: String,
     pub languages: Vec<String>,

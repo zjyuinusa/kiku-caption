@@ -1012,7 +1012,7 @@ mod tests {
         let c = coordinator(dir.path(), Vec::new(), Arc::new(ModelUsageRegistry::new()), ModelDownloadOptions::default());
         let all = c.statuses();
         let ids: Vec<&str> = all.iter().map(|s| s.component_id.as_str()).collect();
-        let ids = [&ids[..9], &ids[ids.len() - 3..]].concat();
+        let ids = [&ids[..9], &ids[ids.len() - 4..]].concat();
         assert_eq!(
             ids,
             [
@@ -1027,7 +1027,8 @@ mod tests {
                 "tinyasr-zh",
                 "silero-vad",
                 "speaker-campplus",
-                "m2m100-418m"
+                "m2m100-418m",
+                "supertonic-3"
             ]
         );
         let vad = all.iter().find(|s| s.component_id == "silero-vad").unwrap();

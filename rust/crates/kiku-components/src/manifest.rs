@@ -57,7 +57,7 @@ pub struct ManifestEntry {
     pub id: String,
     #[serde(default)]
     pub family: String,
-    /// `asr`, `translation`, `vad` or `speaker`.
+    /// `asr`, `translation`, `vad`, `speaker` or `tts`.
     pub kind: String,
     /// How the model is loaded: a `LocalModelType` name for `asr`.
     pub engine: String,
@@ -190,13 +190,20 @@ fn kind_name(kind: ComponentKind) -> &'static str {
         ComponentKind::TranslationModel => "translation",
         ComponentKind::VadModel => "vad",
         ComponentKind::SpeakerModel => "speaker",
+        ComponentKind::TtsModel => "tts",
     }
 }
 
 pub(crate) fn parse_kind(kind: &str) -> Option<ComponentKind> {
-    [ComponentKind::LocalAsrModel, ComponentKind::TranslationModel, ComponentKind::VadModel, ComponentKind::SpeakerModel]
-        .into_iter()
-        .find(|k| kind_name(*k) == kind)
+    [
+        ComponentKind::LocalAsrModel,
+        ComponentKind::TranslationModel,
+        ComponentKind::VadModel,
+        ComponentKind::SpeakerModel,
+        ComponentKind::TtsModel,
+    ]
+    .into_iter()
+    .find(|k| kind_name(*k) == kind)
 }
 
 impl ManifestFile {
@@ -770,7 +777,7 @@ pub(crate) mod tests {
     fn models_this_build_cannot_run_need_a_newer_app() {
         let cases: Vec<ManifestEntry> = vec![
             ManifestEntry { engine: "FutureEngine".into(), ..sample() },
-            ManifestEntry { kind: "tts".into(), ..sample() },
+            ManifestEntry { kind: "future-tts".into(), ..sample() },
             ManifestEntry { min_app_version: "9.0.0".into(), ..sample() },
             ManifestEntry { languages: vec!["xx".into()], ..sample() },
             ManifestEntry { files: vec![sample().files[0].clone()], ..sample() },

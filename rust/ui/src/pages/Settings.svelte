@@ -338,7 +338,9 @@
         <p class="small muted">{t("Voice.SettingsIntro")}</p>
         <p class="small muted">{t("Voice.EnvHint")}</p>
         <p class="small muted">{t("Voice.Privacy")}</p>
-        <p class="small muted">{t("Voice.TtsEngine")}：{t(draft.TtsEngine === "Windows" ? "Voice.TtsEngine.Windows" : "Voice.TtsEngine.Api")}</p>
+        <p class="small muted">{t("Voice.TtsEngine")}：{t(draft.TtsEngine === "Windows" ? "Voice.TtsEngine.Windows" : draft.TtsEngine === "TtsModel" ? "Voice.TtsEngine.TtsModel" : "Voice.TtsEngine.Api")}</p>
+        <p class="small muted">{t("Market.TtsEngine.PerLanguage")}</p>
+        <p class="small muted">{t("Market.Supertonic.NoChinese")}</p>
         <p class="small muted">{t("Market.WindowsTts.PipelineOnly")}</p>
         <label class="field">
           <span>{t("Voice.Hotkey")}</span>

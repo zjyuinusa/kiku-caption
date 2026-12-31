@@ -23,6 +23,7 @@ pub mod passthrough;
 pub mod pipeline;
 pub mod preroll;
 pub mod session;
+pub mod supertonic;
 pub mod wav;
 pub mod windows_tts;
 

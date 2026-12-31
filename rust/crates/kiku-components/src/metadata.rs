@@ -185,6 +185,20 @@ const ROWS: &[Row] = &[
         name: ["M2M100 翻译", "M2M100 translation", "M2M100 翻訳"],
         help: ["在本机翻译字幕，不需要联网和 API。", "Translates captions on this PC, offline and without an API.", "この PC で字幕を翻訳します。ネットも API も不要です。"],
     },
+    Row {
+        id: SUPERTONIC_3,
+        family: "Supertonic",
+        size_label: "129MB",
+        speed: "medium",
+        recommend_for: "standard",
+        tags: &["tts", "supertonic", "openrail"],
+        name: ["Supertonic 3", "Supertonic 3", "Supertonic 3"],
+        help: [
+            "在本机把日语和英语读成语音。没有中文。输出是合成语音。",
+            "Reads Japanese and English on this PC. No Chinese. The output is synthetic speech.",
+            "この PC で日本語と英語を読み上げます。中国語はありません。出力は合成音声です。",
+        ],
+    },
 ];
 
 fn text(t: [&str; 3]) -> LocalizedText {
@@ -268,6 +282,7 @@ impl ModelCatalogEntry {
                 known_languages(&list)
             }
             ComponentKind::TranslationModel => carried.languages().unwrap_or_else(|| known_languages(&M2M100_LANGUAGES)),
+            ComponentKind::TtsModel => carried.languages().unwrap_or_else(|| known_languages(&["ja", "en"])),
             _ => Vec::new(),
         }
     }
@@ -328,6 +343,7 @@ impl ModelCatalogEntry {
             ComponentKind::LocalAsrModel if speed == "fast" => text(["运行轻快，适合大多数电脑。", "Quick and light; suits most PCs.", "軽快に動き、たいていの PC に向いています。"]),
             ComponentKind::LocalAsrModel => LocalizedText::new("在本机把语音转成字幕。", "Turns speech into captions on this PC.", "この PC で音声を字幕にします。"),
             ComponentKind::TranslationModel => LocalizedText::new("在本机翻译字幕。", "Translates captions on this PC.", "この PC で字幕を翻訳します。"),
+            ComponentKind::TtsModel => LocalizedText::new("在本机把文字读成语音。", "Reads text aloud on this PC.", "この PC で文字を読み上げます。"),
             _ => LocalizedText::new("字幕功能用到的辅助模型。", "A helper model for captions.", "字幕機能を補助するモデルです。"),
         };
         let name = if tiny { pack_name(&family, &languages) } else { LocalizedText::same(&name) };
@@ -351,6 +367,7 @@ impl ModelCatalogEntry {
             (None, ComponentKind::VadModel) => "SileroVad".into(),
             (None, ComponentKind::SpeakerModel) => "SpeakerEmbedding".into(),
             (None, ComponentKind::TranslationModel) => "M2m100".into(),
+            (None, ComponentKind::TtsModel) => "Supertonic".into(),
             (None, ComponentKind::LocalAsrModel) => String::new(),
         }
     }

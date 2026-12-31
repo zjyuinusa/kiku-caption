@@ -15,6 +15,7 @@
 | GPL v2+ | **libx264** | https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt |
 | Public Domain | SQLite 本体 | https://www.sqlite.org/copyright.html |
 | Microsoft Software License Terms（专有，可按 REDIST 清单再分发） | Azure AI Speech SDK `Microsoft.CognitiveServices.Speech.core.dll` 1.53.1（`tools/azure-speech`） | 本目录 [`Microsoft-CognitiveServices-Speech-LICENSE.txt`](Microsoft-CognitiveServices-Speech-LICENSE.txt)、[`Microsoft-CognitiveServices-Speech-REDIST.txt`](Microsoft-CognitiveServices-Speech-REDIST.txt)（取自 NuGet 包，原文未改） |
+| BigScience Open RAIL-M | Supertonic 3 语音合成权重（按需下载，不随包发布） | 本目录 [`OpenRAIL-M-Supertonic-3.txt`](OpenRAIL-M-Supertonic-3.txt)（官方全文，原文未改）。sherpa 导出页的 MIT 声明不作为本权重的许可证 |
 
 ## 分发前检查清单
 
@@ -22,4 +23,5 @@
 2. 附上 Rust 依赖锁定清单 [`rust/Cargo.lock`](../rust/Cargo.lock)。
 3. 附上 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) 与本 README。
 4. 若发布包**带有 Azure 语音 SDK**（`tools/azure-speech`）：随附本目录的两份 Microsoft 许可文件，并满足许可证第 2 节的分发要求（见 THIRD_PARTY_NOTICES.md）。
-5. 不在包中包含任何 API Key、DPAPI 密文、用户设置、会议文件或日志。
+5. 若向用户提供 **Supertonic 3**：随附 [`OpenRAIL-M-Supertonic-3.txt`](OpenRAIL-M-Supertonic-3.txt)，并在用户条款中写入 Attachment A 的使用限制；输出须标明为机器生成（界面标「合成语音」）。
+6. 不在包中包含任何 API Key、DPAPI 密文、用户设置、会议文件或日志。

@@ -2,7 +2,9 @@
 
 mod api_settings;
 mod audio_tools;
+#[allow(dead_code)]
 mod commands;
+mod contract_stub;
 mod host;
 mod i18n;
 mod logging;
@@ -115,10 +117,10 @@ fn main() {
             api_settings::test_api_feature,
             commands::environment,
             commands::model_status,
-            commands::local_model_choices,
-            commands::select_local_model,
-            commands::uninstall_model,
-            commands::download_model,
+            contract_stub::stub_local_model_choices,
+            contract_stub::stub_select_local_model,
+            contract_stub::stub_uninstall_model,
+            contract_stub::stub_download_model,
             commands::cancel_download,
             market::model_market,
             market::refresh_model_market,

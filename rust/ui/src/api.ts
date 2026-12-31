@@ -42,6 +42,10 @@ export interface Settings {
   TranslationEnabled: boolean;
   /** `Api` (cloud) or `Local` (on-device M2M100). */
   TranslationEngine: string;
+  /** `Api` (cloud TTS), `Windows` (system voices) or `TtsModel` (a downloaded local model). */
+  TtsEngine: string;
+  /** Chosen system or local TTS voice per language. */
+  TtsVoices?: Record<string, string>;
   SentenceSplitEnabled: boolean;
   SubtitleFontSize: number;
   SubtitleOpacity: number;
@@ -217,7 +221,7 @@ export type LocalizedText = Record<string, string>;
 export interface MarketModel {
   id: string;
   family: string;
-  /** `asr` | `translation` | `vad` | `speaker` | something newer. */
+  /** `asr` | `translation` | `tts` | `vad` | `speaker` | something newer. */
   kind: string;
   engine: string;
   languages: string[];
@@ -702,7 +706,32 @@ export const api = {
   voiceReload: () => invoke<VoiceStatus>("voice_reload"),
   voiceStatus: () => invoke<VoiceStatus>("voice_status"),
   voiceTest: (text?: string | null) => invoke<void>("voice_test", { text: text ?? null }),
+  windowsTtsStatus: () => invoke<WindowsTtsStatus>("windows_tts_status"),
+  selectTtsEngine: (engine: string) => invoke<WindowsTtsStatus>("select_tts_engine", { engine }),
+  setTtsVoice: (language: string, voiceId: string) => invoke<WindowsTtsStatus>("set_tts_voice", { language, voiceId }),
+  /** Plays one preview sentence on the monitor / speakers. Call only from a click. */
+  windowsTtsListen: (language: string, voiceId?: string | null) =>
+    invoke<void>("windows_tts_listen", { language, voiceId: voiceId ?? null }),
+  openWindowsSpeechSettings: () => invoke<void>("open_windows_speech_settings"),
 };
+
+export interface SystemVoice {
+  id: string;
+  name: string;
+  language: string;
+  locale: string;
+  source: "winRt" | "sapi";
+}
+
+export interface WindowsTtsStatus {
+  available: boolean;
+  reason: string | null;
+  engine: string;
+  voices: SystemVoice[];
+  languages: string[];
+  chosen: Record<string, string>;
+  missing: string[];
+}
 
 /** A caption line reassigned (`speaker`) or deleted by hand. */
 export interface SegmentChange {

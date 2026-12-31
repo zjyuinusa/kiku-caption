@@ -2,7 +2,7 @@
 
 import type { LanguageModels, LocalModelChoices, MarketModel } from "./api";
 
-export type MarketType = "all" | "asr" | "translation" | "other";
+export type MarketType = "all" | "asr" | "translation" | "tts" | "other";
 
 export interface MarketFilter {
   /** Language code, or "" for all. */
@@ -11,7 +11,7 @@ export interface MarketFilter {
 }
 
 export function typeOf(m: MarketModel): Exclude<MarketType, "all"> {
-  return m.kind === "asr" || m.kind === "translation" ? m.kind : "other";
+  return m.kind === "asr" || m.kind === "translation" || m.kind === "tts" ? m.kind : "other";
 }
 
 /** The languages a model can be chosen for: the backend's list when it knows the model. */
@@ -77,7 +77,7 @@ export function matches(query: string, codes: readonly string[], haystack: strin
     .every((word) => (known.includes(word) ? codes.includes(word) : text.includes(word)));
 }
 
-const TYPE_ORDER: Record<string, number> = { asr: 0, translation: 1, other: 2 };
+const TYPE_ORDER: Record<string, number> = { asr: 0, translation: 1, tts: 2, other: 3 };
 
 /** In use, installed, recommended, rest; models that need a newer app last. */
 export function rank(m: MarketModel, inUse: boolean, recommended: boolean): number {

@@ -2443,6 +2443,8 @@ dependencies = [
  "tokio-tungstenite",
  "tokio-util",
  "tracing",
+ "windows",
+ "windows-future",
 ]
 
 [[package]]

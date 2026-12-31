@@ -9,7 +9,7 @@ use tauri::State;
 #[tauri::command]
 pub(crate) fn model_market(state: State<AppState>) -> Result<MarketView, String> {
     let market = state.coordinator.market().ok_or("model market unavailable")?;
-    Ok(market.view(&state.coordinator))
+    Ok(crate::tts::attach_windows_card(market.view(&state.coordinator), &state.settings()))
 }
 
 /// Checks the online list (at most once a day unless `force`) and returns the result. A failed
@@ -18,7 +18,7 @@ pub(crate) fn model_market(state: State<AppState>) -> Result<MarketView, String>
 pub(crate) async fn refresh_model_market(state: State<'_, AppState>, force: Option<bool>) -> Result<MarketView, String> {
     let market = state.coordinator.market().ok_or("model market unavailable")?;
     market.refresh(&state.coordinator, force.unwrap_or(false)).await;
-    Ok(market.view(&state.coordinator))
+    Ok(crate::tts::attach_windows_card(market.view(&state.coordinator), &state.settings()))
 }
 
 /// On the environment page, having no model for the selected language is a hint, not a fault.

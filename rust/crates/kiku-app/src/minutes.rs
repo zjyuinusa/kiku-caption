@@ -89,7 +89,7 @@ fn meeting(state: &AppState, id: Uuid) -> Res<Meeting> {
         directory: PathBuf::from(&m.output_directory),
         language: m.recognition_language,
         date: m.started_at.format("%Y-%m-%d %H:%M").to_string(),
-        has_recording: m.recording_path.as_deref().is_some_and(|p| Path::new(p).is_file()),
+        has_recording: crate::recording::has_usable_recording(m.recording_path.as_deref()),
     })
 }
 

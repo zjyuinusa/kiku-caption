@@ -4,6 +4,7 @@
 //! never drifts from the video.
 
 pub mod args;
+pub mod failure;
 pub mod job;
 pub mod mp4;
 #[cfg(windows)]
@@ -23,6 +24,7 @@ use std::time::Duration;
 
 #[cfg(windows)]
 pub use recorder::{RecorderState, RecordingAudio, ScreenRecorder};
+pub use failure::{recording_file_usable, FailureReason};
 pub use resolve::{FFmpegResolution, resolve};
 pub use timeline::{AudioTimeline, AudioTimelineMetrics};
 
@@ -101,4 +103,8 @@ pub struct RecordingResult {
     pub video_duration: Option<Duration>,
     pub audio_duration: Option<Duration>,
     pub message: String,
+    /// True when the file exists, is not empty, and `mp4::inspect` says a player can open it.
+    pub is_playable: bool,
+    /// Set when the recording failed or ended early.
+    pub failure_reason: Option<FailureReason>,
 }

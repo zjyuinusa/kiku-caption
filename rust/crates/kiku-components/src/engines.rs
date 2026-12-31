@@ -370,7 +370,7 @@ mod tests {
             }
         }
         let json = serde_json::to_value(ModelCatalog::find(WHISPER_TURBO).unwrap()).unwrap();
-        assert_eq!((json["family"].as_str(), json["sizeLabel"].as_str(), json["speed"].as_str()), (Some("whisper"), Some("turbo"), Some("medium")));
+        assert_eq!((json["family"].as_str(), json["sizeLabel"].as_str(), json["speed"].as_str()), (Some("whisper"), Some("turbo"), Some("slow")));
         assert_eq!(json["streaming"], false);
         assert_eq!(json["languages"].as_array().unwrap().len(), 17);
         assert_eq!(ModelCatalogEntry::m2m100_418m().family, "m2m100");

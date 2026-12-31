@@ -14,6 +14,7 @@ mod search;
 mod smoke;
 mod state;
 mod tray;
+mod tts;
 mod views;
 mod voice;
 mod voice_memory;
@@ -170,6 +171,11 @@ fn main() {
             voice::voice_reload,
             voice::voice_status,
             voice::voice_test,
+            tts::windows_tts_status,
+            tts::select_tts_engine,
+            tts::set_tts_voice,
+            tts::windows_tts_listen,
+            tts::open_windows_speech_settings,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build KikuCaption")

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { bytes, type MarketModel } from "../api";
+  import { api, bytes, errorText, type MarketModel } from "../api";
   import { langList, langName, langNames, locale, localized, t, tOr } from "../i18n.svelte";
   import { activeFor, groupByFamily, matches, rank, recommendedIds, servedBy, sortByRank, tierOf, typeOf, type MarketFilter, type MarketGroup, type MarketType } from "../market";
   import { modelName, models } from "../models.svelte";
@@ -9,7 +9,9 @@
 
   let { filter }: { filter: MarketFilter } = $props();
 
-  const TYPES: MarketType[] = ["all", "asr", "translation", "other"];
+  const TYPES: MarketType[] = ["all", "asr", "translation", "tts", "other"];
+  const TTS_LANGS = ["zh", "ja", "en"];
+  const WINDOWS_TTS = "windows-system-voices";
 
   let query = $state("");
   let language = $state(untrack(() => filter.language));
@@ -18,7 +20,9 @@
   let picking = $state<{ model: MarketModel; all: string[]; chosen: string[] } | null>(null);
 
   const localTranslation = $derived(app.settings?.TranslationEngine === "Local");
+  const windowsTts = $derived(app.settings?.TtsEngine === "Windows");
   const locked = $derived(models.downloading !== null || models.busy);
+  let listening = $state("");
 
   // ---- environment facts the market reacts to ---------------------------------------------------
 
@@ -47,6 +51,7 @@
   function inUse(m: MarketModel): boolean {
     if (!m.installed) return false;
     if (m.kind === "translation") return localTranslation;
+    if (m.kind === "tts") return windowsTts && m.id === WINDOWS_TTS;
     const used = usedFor(m);
     return language ? used.includes(language) : used.length > 0;
   }
@@ -54,6 +59,7 @@
   function canSelect(m: MarketModel): boolean {
     if (!m.installed) return false;
     if (m.kind === "translation") return !localTranslation;
+    if (m.kind === "tts") return m.id === WINDOWS_TTS && !windowsTts;
     if (m.kind !== "asr") return false;
     const used = usedFor(m);
     return language ? !used.includes(language) : served(m).some((c) => !used.includes(c));
@@ -88,6 +94,7 @@
     const own = (m.helpKey && tOr(m.helpKey)) || localized(m.help);
     if (own) return own;
     if (m.kind === "asr") return t(m.streaming ? "Market.Help.Streaming" : "Market.Help.Asr");
+    if (m.kind === "tts") return t("Market.Help.WindowsTts");
     return t(m.kind === "translation" ? "Market.Help.Translation" : m.kind === "vad" ? "Market.Help.Vad" : m.kind === "speaker" ? "Market.Help.Speaker" : "Market.Help.Other");
   }
 
@@ -171,6 +178,26 @@
     else models.close();
   }
 
+  async function listen(code: string) {
+    listening = code;
+    try {
+      const id = models.windowsTts?.chosen?.[code] ?? models.windowsTts?.voices.find((v) => v.language === code)?.id;
+      await api.windowsTtsListen(code, id);
+    } catch (e) {
+      models.error = errorText(e);
+    } finally {
+      listening = "";
+    }
+  }
+
+  async function openSpeech() {
+    try {
+      await api.openWindowsSpeechSettings();
+    } catch (e) {
+      models.error = errorText(e);
+    }
+  }
+
   function clearFilters() {
     query = "";
     language = "";
@@ -219,6 +246,8 @@
       {localTranslation ? t("Market.Hint.TranslationLocal") : t("Market.Hint.TranslationApi")}
     {:else if type === "other"}
       {t("Market.Hint.Shared")}
+    {:else if type === "tts"}
+      {t("Market.Hint.Tts")}
     {:else}
       {language ? t("Market.Hint.Language", langName(language)) : t("Market.Hint.All")} {reason}
     {/if}
@@ -245,7 +274,8 @@
                 {#if current}
                   <span class="chip accent" title={used.length ? t("Market.UsedFor", langList(used)) : ""}>{t("Market.Current")}</span>
                 {/if}
-                {#if m.installed}<span class="chip ok">{t("Market.Chip.Installed")}</span>{/if}
+                {#if m.kind === "tts"}<span class="chip ok">{t("Market.Chip.System")}</span>
+                {:else if m.installed}<span class="chip ok">{t("Market.Chip.Installed")}</span>{/if}
                 {#if recommended.has(m.id)}<span class="chip ok" title={reason}>{t("Models.Picker.RecommendedTag")}</span>{/if}
                 {#if m.updateAvailable}<span class="chip warn">{t("Models.UpdateAvailable")}</span>{/if}
                 {#if m.needsNewerApp}<span class="chip warn" title={newerTip(m)}>{t("Market.Chip.NeedsNewer")}</span>{/if}
@@ -262,7 +292,7 @@
                 {/if}
                 {#if scopeLabel(m, codes.length)}<span class="chip">{scopeLabel(m, codes.length)}</span>{/if}
                 {#if modeLabel(m)}<span class="chip" title={t(m.streaming ? "Market.Chip.Streaming.Tip" : "Market.Chip.Sentence.Tip")}>{modeLabel(m)}</span>{/if}
-                {#if m.totalBytes || m.sizeLabel}<span class="chip">{m.sizeLabel && m.totalBytes ? `${m.sizeLabel} · ${size}` : m.sizeLabel || size}</span>{/if}
+                {#if m.kind !== "tts" && (m.totalBytes || m.sizeLabel)}<span class="chip">{m.sizeLabel && m.totalBytes ? `${m.sizeLabel} · ${size}` : m.sizeLabel || size}</span>{/if}
                 {#if speedLabel(m)}<span class="chip">{speedLabel(m)}</span>{/if}
               </div>
 
@@ -277,9 +307,46 @@
                   </div>
                 {:else}
                   {#if !m.needsNewerApp && lowDisk(m)}<p class="small remedy">{t("Market.LowDisk")}</p>{/if}
+                  {#if m.kind === "tts"}
+                    {#if !m.installed}
+                      <p class="small muted">{t("Market.WindowsTts.None")}</p>
+                    {:else}
+                      <div class="voices">
+                        {#each TTS_LANGS as code (code)}
+                          {@const here = (models.windowsTts?.voices ?? []).filter((v) => v.language === code)}
+                          {#if here.length}
+                            <label class="voice-row">
+                              <span>{langName(code)}</span>
+                              <select
+                                value={models.windowsTts?.chosen?.[code] ?? here[0].id}
+                                onchange={(e) => models.actVoice(code, (e.currentTarget as HTMLSelectElement).value)}
+                              >
+                                {#each here as v (v.id)}<option value={v.id}>{v.name}</option>{/each}
+                              </select>
+                              <button disabled={!!listening} onclick={() => listen(code)}>{listening === code ? t("Market.WindowsTts.Listening") : t("Voice.Test")}</button>
+                            </label>
+                          {:else}
+                            <div class="voice-row">
+                              <span class="small warn">{t("Market.WindowsTts.Missing", langName(code))}</span>
+                              <button class="small-btn" onclick={() => openSpeech()}>{t("Market.WindowsTts.OpenSettings")}</button>
+                            </div>
+                          {/if}
+                        {/each}
+                      </div>
+                      <p class="small muted">{t("Market.WindowsTts.PipelineOnly")}</p>
+                    {/if}
+                  {/if}
                   <div class="actions">
                     {#if m.needsNewerApp}
                       <span class="small muted">{newerTip(m)}</span>
+                    {:else if m.kind === "tts"}
+                      {#if windowsTts}
+                        <button disabled={locked} onclick={() => models.useCloudTts()}>{t("Market.WindowsTts.UseCloud")}</button>
+                      {/if}
+                      <span class="spacer"></span>
+                      {#if canSelect(m)}
+                        <button class="primary" disabled={locked} onclick={() => select(m)}>{t("Market.Action.Select")}</button>
+                      {/if}
                     {:else if !m.installed}
                       <span class="spacer"></span>
                       <button class="primary" disabled={locked || lowDisk(m)} onclick={() => models.download(m)}>{t("Market.Action.Download")}</button>
@@ -518,5 +585,22 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
     gap: 6px 12px;
+  }
+  .voices {
+    display: grid;
+    gap: 6px;
+  }
+  .voice-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .voice-row select {
+    flex: 1 1 120px;
+    min-width: 0;
+  }
+  .voice-row .warn {
+    color: var(--warn);
   }
 </style>

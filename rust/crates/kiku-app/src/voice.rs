@@ -136,11 +136,15 @@ fn build_engine(state: &AppState, settings: &UserSettings, opts: &VoiceOptions) 
             )))
         }
         EngineChoice::Pipeline => {
-            for (feature, name) in [(Feature::Asr, "语音识别"), (Feature::Translation, "翻译"), (Feature::Tts, "语音合成")] {
+            for (feature, name) in [(Feature::Asr, "语音识别"), (Feature::Translation, "翻译")] {
                 if !state.feature_status(settings, feature).ready() {
                     return Err(format!("按键同传需要可用的{name} API（设置 → API 设置）。"));
                 }
             }
+            if !settings.uses_local_tts() && !state.feature_status(settings, Feature::Tts).ready() {
+                return Err("按键同传需要可用的语音合成 API（设置 → API 设置）。".into());
+            }
+            let synthesizer = crate::tts::pipeline_synthesizer(state, settings)?;
             Ok(Arc::new(Pipeline {
                 recognizer: Arc::new(ApiSegmentTranscriber::new(state.asr_segments.clone(), state.feature_keys(Feature::Asr))),
                 translator: Arc::new(ChatClient::new(state.api.clone(), state.feature_keys(Feature::Translation))),
@@ -155,7 +159,7 @@ fn build_engine(state: &AppState, settings: &UserSettings, opts: &VoiceOptions) 
                         crate::minutes::glossary_of(&profile.hotwords, &profile.misheard, &[])
                     })
                 },
-                synthesizer: Arc::new(TtsClient::new(state.tts.clone(), state.feature_keys(Feature::Tts))),
+                synthesizer,
                 source_language: opts.source_language.clone(),
                 target_language: opts.target_language.clone(),
             }))
@@ -496,22 +500,16 @@ pub async fn voice_test(app: AppHandle, text: Option<String>) -> Result<(), Stri
     let vs = state.settings();
     let target = kiku_core::resolve_voice_target(&vs.voice_target_language, &meeting_language_now(&state));
     let text = text.filter(|t| !t.trim().is_empty()).unwrap_or_else(|| test_phrase(target).to_string());
+    if vs.uses_local_tts() {
+        let wav = crate::tts::synthesize_preview(&state, target, &text).await?;
+        return crate::tts::play_wav(&vs, &wav).await;
+    }
     let tts = TtsClient::new(state.tts.clone(), state.feature_keys(Feature::Tts));
     let audio = tts.synthesize(&text).await.map_err(|e| e.message)?;
     if audio.mime != "audio/wav" {
         return Err(format!("语音合成返回了 {}，试听需要 WAV 格式。", audio.mime));
     }
-    let (samples, rate) = kiku_voice::wav::decode_wav(&audio.bytes).map_err(|e| e.to_string())?;
-    let samples = kiku_voice::wav::resample_linear(&samples, rate, kiku_voice::OUTPUT_RATE);
-    let target = match vs.voice_monitor_device_id.trim() {
-        "" => kiku_voice::RenderTarget::Default,
-        id => kiku_voice::RenderTarget::Device(id.to_string()),
-    };
-    let volume = if vs.voice_monitor_volume.is_finite() { vs.voice_monitor_volume.clamp(0.0, 1.0) } else { 0.6 };
-    tokio::task::spawn_blocking(move || kiku_voice::play_once(target, samples, volume))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())
+    crate::tts::play_wav(&vs, &audio.bytes).await
 }
 
 /// Recognition language of a running caption session, otherwise the language selected for the

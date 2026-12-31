@@ -20,8 +20,8 @@ pub trait Recognize: Send + Sync {
 
 #[async_trait]
 pub trait Synthesize: Send + Sync {
-    /// Audio file bytes (WAV expected).
-    async fn synthesize(&self, text: &str) -> Result<Vec<u8>, VoiceError>;
+    /// Audio file bytes (WAV expected). `language` is the concrete target (`zh` / `ja` / `en`).
+    async fn synthesize(&self, text: &str, language: &str) -> Result<Vec<u8>, VoiceError>;
 }
 
 #[async_trait]
@@ -34,7 +34,7 @@ impl Recognize for ApiSegmentTranscriber {
 
 #[async_trait]
 impl Synthesize for TtsClient {
-    async fn synthesize(&self, text: &str) -> Result<Vec<u8>, VoiceError> {
+    async fn synthesize(&self, text: &str, _language: &str) -> Result<Vec<u8>, VoiceError> {
         let audio = TtsClient::synthesize(self, text).await.map_err(VoiceError::from)?;
         if audio.mime != "audio/wav" {
             return Err(VoiceError::Unsupported(format!("语音合成返回了 {}，按键同传需要 WAV 格式。", audio.mime)));
@@ -87,7 +87,7 @@ impl Pipeline {
         };
         let _ = out.send(EngineEvent::TranslatedText { text: translated_text.clone(), is_final: true });
 
-        let wav = self.synthesizer.synthesize(&translated_text).await?;
+        let wav = self.synthesizer.synthesize(&translated_text, target_language).await?;
         let (samples, rate) = decode_wav(&wav)?;
         let samples = resample_linear(&samples, rate, OUTPUT_RATE);
         let had_audio = !samples.is_empty();
@@ -139,7 +139,7 @@ mod tests {
     struct FakeTts(Vec<u8>);
     #[async_trait]
     impl Synthesize for FakeTts {
-        async fn synthesize(&self, _: &str) -> Result<Vec<u8>, VoiceError> {
+        async fn synthesize(&self, _: &str, _: &str) -> Result<Vec<u8>, VoiceError> {
             Ok(self.0.clone())
         }
     }

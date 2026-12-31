@@ -1,7 +1,7 @@
 // Installed models and the languages they make available, shared by every page. The market
 // opens above any page and refreshes this after each action.
 
-import { api, bytes, CAPTION_LANGUAGES, errorText, localLanguage, on, type DependencyCheck, type InstallProgress, type LocalModelChoices, type MarketModel, type MarketView, type Settings } from "./api";
+import { api, bytes, CAPTION_LANGUAGES, errorText, localLanguage, on, type DependencyCheck, type InstallProgress, type LocalModelChoices, type MarketModel, type MarketView, type Settings, type WindowsTtsStatus } from "./api";
 import { langList, langName, localized, t, tOr } from "./i18n.svelte";
 import { activeFor, availableLanguages, type MarketFilter } from "./market";
 import { app } from "./store.svelte";
@@ -27,6 +27,7 @@ class ModelsStore {
   /** The first answer about the available languages has arrived (or failed). */
   loaded = $state(false);
   view = $state<MarketView | null>(null);
+  windowsTts = $state<WindowsTtsStatus | null>(null);
   checks = $state<DependencyCheck[]>([]);
   overall = $state("");
   checkedAt = $state("");
@@ -57,7 +58,9 @@ class ModelsStore {
   }
 
   get allCodes(): string[] {
-    return this.choices?.languages?.length ? this.choices.languages.map((l) => l.code) : [...CAPTION_LANGUAGES];
+    const base = this.choices?.languages?.length ? this.choices.languages.map((l) => l.code) : [...CAPTION_LANGUAGES];
+    const extra = this.windowsTts?.languages ?? this.models.filter((m) => m.kind === "tts").flatMap((m) => m.languages);
+    return [...base, ...extra.filter((c) => !base.includes(c))];
   }
 
   get percent(): number {
@@ -108,10 +111,11 @@ class ModelsStore {
   }
 
   async refresh() {
-    const [choices, view] = await Promise.allSettled([api.localModelChoices(), api.modelMarket()]);
+    const [choices, view, tts] = await Promise.allSettled([api.localModelChoices(), api.modelMarket(), api.windowsTtsStatus()]);
     if (choices.status === "fulfilled") this.choices = choices.value;
     if (view.status === "fulfilled") this.view = view.value;
     else this.error = errorText(view.reason);
+    if (tts.status === "fulfilled") this.windowsTts = tts.value;
     this.loaded = true;
   }
 
@@ -152,6 +156,7 @@ class ModelsStore {
     this.checkFailed = false;
     try {
       this.view = await api.refreshModelMarket(force);
+      this.windowsTts = await api.windowsTtsStatus().catch(() => this.windowsTts);
       this.checkFailed = force && this.view.checkFailed;
     } catch {
       // The list shown stays.
@@ -215,6 +220,15 @@ class ModelsStore {
     if (!m.installed) return;
     if (m.kind === "translation") await this.act(() => app.update({ TranslationEngine: "Local" }));
     else if (m.kind === "asr") await this.act(() => api.selectLocalModel(m.id, languages));
+    else if (m.kind === "tts" && m.id === "windows-system-voices") await this.act(() => api.selectTtsEngine("Windows"));
+  }
+
+  async actVoice(language: string, voiceId: string) {
+    await this.act(() => api.setTtsVoice(language, voiceId));
+  }
+
+  async useCloudTts() {
+    await this.act(() => api.selectTtsEngine("Api"));
   }
 
   async uninstall(m: MarketModel) {

@@ -45,6 +45,7 @@
     return all.find((m) => m.installed) ?? all[0];
   });
   const localEngine = $derived(app.settings?.TranslationEngine === "Local");
+  const windowsTts = $derived(app.settings?.TtsEngine === "Windows" || app.settings?.TtsEngine === "TtsModel");
 
   onMount(() => {
     load();
@@ -587,6 +588,12 @@
             {/if}
             <button onclick={() => testFeature(f)} disabled={busy}>{t("Api.Test")}</button>
           </div>
+          {#if f === "tts" && windowsTts}
+            <span class="small muted">{t("Api.TtsEngine.Windows")}</span>
+          {/if}
+          {#if f === "tts" && protocolOf("speech-translation", fs("speech-translation")) !== "pipeline"}
+            <span class="small muted">{t("Api.TtsEngine.NoEffect")}</span>
+          {/if}
           {#if f === "translation" && localEngine}
             <span class="small muted">{t("Api.TranslationEngine.Hint")}</span>
           {:else}

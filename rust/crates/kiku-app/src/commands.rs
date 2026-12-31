@@ -87,6 +87,8 @@ fn keep_api_settings(mut incoming: UserSettings, current: &UserSettings) -> User
     incoming.primary_provider_id = current.primary_provider_id.clone();
     incoming.api_features = current.api_features.clone();
     incoming.api_settings_version = current.api_settings_version;
+    incoming.tts_engine = current.tts_engine.clone();
+    incoming.tts_voices = current.tts_voices.clone();
     incoming
 }
 
@@ -866,6 +868,12 @@ mod tests {
         chosen.local_models.insert("ja".into(), kiku_components::NEMOTRON_JA.into());
         let merged = keep_api_settings(UserSettings::default(), &chosen);
         assert_eq!(merged.local_model_choice("ja"), Some(kiku_components::NEMOTRON_JA), "the model choice is owned by select_local_model");
+        let mut tts = current.clone();
+        tts.tts_engine = "Windows".into();
+        tts.tts_voices.insert("zh".into(), "Huihui".into());
+        let merged = keep_api_settings(UserSettings::default(), &tts);
+        assert_eq!(merged.tts_engine, "Windows");
+        assert_eq!(merged.tts_voice_choice("zh"), Some("Huihui"));
     }
 
     const WEAK: CpuFacts = CpuFacts { physical_cores: 4, logical_cores: 8, vnni: false };

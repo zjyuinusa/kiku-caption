@@ -45,6 +45,7 @@
       VoiceMinHoldMs: typeof s.VoiceMinHoldMs === "number" ? s.VoiceMinHoldMs : 300,
       VoiceMaxHoldSeconds: typeof s.VoiceMaxHoldSeconds === "number" ? s.VoiceMaxHoldSeconds : 60,
       TranslationEngine: s.TranslationEngine === "Local" ? "Local" : "Api",
+      TtsEngine: s.TtsEngine === "Windows" || s.TtsEngine === "TtsModel" ? s.TtsEngine : "Api",
     };
   }
 
@@ -206,6 +207,8 @@
         LocalModels: app.settings?.LocalModels ?? draft.LocalModels,
         // The engine is chosen on the API tab; a general save must not roll it back.
         TranslationEngine: app.settings?.TranslationEngine === "Local" ? "Local" : "Api",
+        TtsEngine: app.settings?.TtsEngine === "Windows" || app.settings?.TtsEngine === "TtsModel" ? app.settings.TtsEngine : "Api",
+        TtsVoices: app.settings?.TtsVoices ?? draft.TtsVoices,
       });
       draft = next;
       await api.saveSettings(next);
@@ -335,6 +338,8 @@
         <p class="small muted">{t("Voice.SettingsIntro")}</p>
         <p class="small muted">{t("Voice.EnvHint")}</p>
         <p class="small muted">{t("Voice.Privacy")}</p>
+        <p class="small muted">{t("Voice.TtsEngine")}：{t(draft.TtsEngine === "Windows" ? "Voice.TtsEngine.Windows" : "Voice.TtsEngine.Api")}</p>
+        <p class="small muted">{t("Market.WindowsTts.PipelineOnly")}</p>
         <label class="field">
           <span>{t("Voice.Hotkey")}</span>
           <input readonly value={draft.VoiceHotkey} placeholder={t("Voice.HotkeyHint")} onkeydown={captureHotkey} />

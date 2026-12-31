@@ -70,6 +70,12 @@ pub struct UserSettings {
     pub translation_enabled: bool,
     /// `Api` (default, cloud OpenAI-compatible API) or `Local` (on-device M2M100).
     pub translation_engine: String,
+    /// Push-to-talk speech synthesis: `Api` (default, cloud TTS), `Windows` (system voices) or
+    /// `TtsModel` (a downloaded local model, reserved). Unknown values load as `Api`.
+    pub tts_engine: String,
+    /// The system or local TTS voice chosen per language (`zh` → voice id). Empty uses the first
+    /// installed voice of that language. Older files have no entry.
+    pub tts_voices: BTreeMap<String, String>,
     /// Cut long speech into caption-sized pieces at breathing pauses (`kiku_speech::split`).
     /// Off, a caption waits for the speaker to pause. Missing from older files: on.
     pub sentence_split_enabled: bool,
@@ -196,6 +202,8 @@ impl Default for UserSettings {
             meeting_type: "group".into(),
             translation_enabled: false,
             translation_engine: "Api".into(),
+            tts_engine: "Api".into(),
+            tts_voices: BTreeMap::new(),
             sentence_split_enabled: true,
             translation_model: String::new(),
             translation_api_version: String::new(),
@@ -261,6 +269,26 @@ impl UserSettings {
         self.translation_engine.eq_ignore_ascii_case("Local")
     }
 
+    /// Windows system voices for push-to-talk synthesis.
+    pub fn uses_windows_tts(&self) -> bool {
+        self.tts_engine.eq_ignore_ascii_case("Windows")
+    }
+
+    /// A downloaded local TTS model (reserved for the next engine).
+    pub fn uses_tts_model(&self) -> bool {
+        self.tts_engine.eq_ignore_ascii_case("TtsModel")
+    }
+
+    /// On-device synthesis: Windows voices or a local TTS model. Cloud TTS is not used.
+    pub fn uses_local_tts(&self) -> bool {
+        self.uses_windows_tts() || self.uses_tts_model()
+    }
+
+    /// The stored voice id for a language, if the user picked one.
+    pub fn tts_voice_choice(&self, language: &str) -> Option<&str> {
+        self.tts_voices.get(&kiku_core::language_tag(language)).map(String::as_str)
+    }
+
     /// The catalog id the user chose for a local language, if any (the catalog decides whether
     /// it is a model of that language).
     pub fn local_model_choice(&self, language: &str) -> Option<&str> {
@@ -315,6 +343,21 @@ impl UserSettings {
         } else {
             self.translation_engine = "Local".into();
         }
+        self.tts_engine = if self.tts_engine.eq_ignore_ascii_case("Windows") {
+            "Windows".into()
+        } else if self.tts_engine.eq_ignore_ascii_case("TtsModel") {
+            "TtsModel".into()
+        } else {
+            "Api".into()
+        };
+        self.tts_voices = std::mem::take(&mut self.tts_voices)
+            .into_iter()
+            .filter_map(|(language, id)| {
+                let language = kiku_core::language_tag(language.trim());
+                let id = id.trim().to_string();
+                (kiku_core::VOICE_TARGET_LANGUAGES.contains(&language.as_str()) && !id.is_empty()).then_some((language, id))
+            })
+            .collect();
         self.local_models = std::mem::take(&mut self.local_models)
             .into_iter()
             .filter_map(|(language, id)| {
@@ -662,6 +705,9 @@ mod tests {
         assert_eq!(fresh.voice_monitor_volume, 0.6);
         assert!(fresh.voice_passthrough && fresh.voice_write_to_captions);
         assert_eq!((fresh.voice_pre_roll_ms, fresh.voice_min_hold_ms, fresh.voice_max_hold_seconds), (300, 300, 60));
+        assert_eq!(fresh.tts_engine, "Api");
+        assert!(fresh.tts_voices.is_empty());
+        assert!(!fresh.uses_windows_tts() && !fresh.uses_local_tts());
         assert!(fresh.validate().is_empty());
 
         let dir = tempfile::tempdir().unwrap();
@@ -672,6 +718,8 @@ mod tests {
         assert_eq!(old.translation_model, "gpt");
         assert_eq!(old.voice_hotkey, fresh.voice_hotkey);
         assert!(!old.voice_installed);
+        assert_eq!(old.tts_engine, "Api");
+        assert!(old.tts_voices.is_empty());
         assert_eq!(old.api_features.speech_translation, crate::api::FeatureSettings::default());
 
         let mut custom = UserSettings {
@@ -839,6 +887,37 @@ mod tests {
         assert_eq!(again.api_features.translation.model, "gpt-x");
         assert_eq!(again.api_features.asr.max_concurrency, 3);
         assert_eq!(again.ui_language, "ja-JP");
+    }
+
+    #[test]
+    fn tts_engine_defaults_to_api_and_unknown_values_fall_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = UserSettingsStore::new(dir.path(), dir.path()).unwrap();
+        std::fs::write(store.path(), r#"{"RecognitionLanguage":"ja"}"#).unwrap();
+        let old = store.load().settings;
+        assert_eq!(old.tts_engine, "Api");
+        assert!(old.tts_voices.is_empty());
+
+        std::fs::write(store.path(), r#"{"TtsEngine":"Nope","TtsVoices":{" ZH-CN ":" Huihui ","fr":"x","en":" "}}"#).unwrap();
+        let repaired = store.load().settings;
+        assert_eq!(repaired.tts_engine, "Api");
+        assert_eq!(repaired.tts_voice_choice("zh"), Some("Huihui"));
+        assert_eq!(repaired.tts_voices.len(), 1);
+
+        let mut windows = UserSettings { tts_engine: "windows".into(), ..UserSettings::default() };
+        windows.tts_voices.insert("ja-JP".into(), "Haruka".into());
+        windows.normalize();
+        assert_eq!(windows.tts_engine, "Windows");
+        assert!(windows.uses_windows_tts() && windows.uses_local_tts());
+        store.save(&windows).unwrap();
+        let text = std::fs::read_to_string(store.path()).unwrap();
+        assert!(text.contains("\"TtsEngine\": \"Windows\""), "{text}");
+        assert_eq!(store.load().settings.tts_voice_choice("ja"), Some("Haruka"));
+
+        let mut model = UserSettings { tts_engine: "TtsModel".into(), ..UserSettings::default() };
+        model.normalize();
+        assert_eq!(model.tts_engine, "TtsModel");
+        assert!(model.uses_tts_model() && model.uses_local_tts() && !model.uses_windows_tts());
     }
 
     #[test]

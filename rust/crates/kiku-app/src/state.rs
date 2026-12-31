@@ -380,6 +380,9 @@ impl AppState {
             let ok = self.runtime_present() && self.model_installed(M2M100_418M);
             return FeatureStatus { config_ok: ok, key_ok: true };
         }
+        if feature == Feature::Tts && settings.uses_local_tts() {
+            return FeatureStatus { config_ok: crate::tts::pipeline_tts_ready(self, settings), key_ok: true };
+        }
         let Some(resolved) = resolve(settings, feature) else { return FeatureStatus::default() };
         let live = live_feature_settings(settings, &self.secrets, feature);
         let scheme = if feature == Feature::Asr && resolved.asr_protocol.is_streaming() { "wss://" } else { "https://" };

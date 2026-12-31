@@ -24,6 +24,7 @@ pub mod pipeline;
 pub mod preroll;
 pub mod session;
 pub mod wav;
+pub mod windows_tts;
 
 use serde::Serialize;
 use std::time::Duration;

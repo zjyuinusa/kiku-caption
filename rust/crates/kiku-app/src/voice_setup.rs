@@ -88,14 +88,13 @@ fn provider_report(state: &AppState, settings: &kiku_config::UserSettings) -> (b
             (true, None)
         }
         VoiceProtocol::Pipeline => {
-            for (feature, code) in [
-                (Feature::Asr, "pipeline-asr"),
-                (Feature::Translation, "pipeline-translation"),
-                (Feature::Tts, "pipeline-tts"),
-            ] {
+            for (feature, code) in [(Feature::Asr, "pipeline-asr"), (Feature::Translation, "pipeline-translation")] {
                 if !state.feature_status(settings, feature).ready() {
                     return (false, Some(code.into()));
                 }
+            }
+            if !crate::tts::pipeline_tts_ready(state, settings) {
+                return (false, Some(if settings.uses_windows_tts() { "pipeline-windows-tts" } else { "pipeline-tts" }.into()));
             }
             (true, None)
         }

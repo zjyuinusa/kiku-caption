@@ -125,7 +125,8 @@ class TimelineStore {
   }
 
   beginLive(meeting: Meeting) {
-    app.recordingAlert = null;
+    // A recording that failed to start is reported before its meeting is.
+    if (app.recordingAlert?.sessionId !== meeting.id) app.recordingAlert = null;
     this.meeting = meeting;
     this.entries = [];
     this.partial = "";

@@ -41,6 +41,8 @@ pub fn recording_file_usable(path: &Path) -> bool {
 #[derive(Clone, Default)]
 pub struct StderrTail {
     inner: Arc<Mutex<VecDeque<String>>>,
+    /// Kept apart from the ring, so later lines cannot push the cause out.
+    capture_lost: Arc<Mutex<Option<FailureReason>>>,
 }
 
 impl StderrTail {
@@ -49,6 +51,10 @@ impl StderrTail {
     }
 
     pub fn push(&self, line: String) {
+        if capture_failed(&line) {
+            let mut lost = self.capture_lost.lock().unwrap_or_else(|p| p.into_inner());
+            lost.get_or_insert_with(|| classify_stderr(std::slice::from_ref(&line)));
+        }
         let mut g = self.inner.lock().unwrap_or_else(|p| p.into_inner());
         if g.len() == STDERR_TAIL_LINES {
             g.pop_front();
@@ -60,9 +66,20 @@ impl StderrTail {
         self.inner.lock().unwrap_or_else(|p| p.into_inner()).iter().cloned().collect()
     }
 
-    pub fn classify(&self) -> FailureReason {
-        classify_stderr(&self.lines())
+    /// The picture has ended. FFmpeg itself keeps running while audio still arrives, and then
+    /// exits with code 0, so neither the process nor its exit code shows this.
+    pub fn capture_lost(&self) -> Option<FailureReason> {
+        *self.capture_lost.lock().unwrap_or_else(|p| p.into_inner())
     }
+
+    pub fn classify(&self) -> FailureReason {
+        self.capture_lost().unwrap_or_else(|| classify_stderr(&self.lines()))
+    }
+}
+
+/// gdigrab gives up on the first frame it cannot capture.
+fn capture_failed(line: &str) -> bool {
+    line.to_ascii_lowercase().contains("failed to capture image")
 }
 
 /// Reads FFmpeg stderr (order does not matter) and picks a plain cause.
@@ -76,18 +93,24 @@ pub fn classify_stderr(lines: &[String]) -> FailureReason {
     {
         return FailureReason::DiskFull;
     }
-    if joined.contains("could not find window")
+    if joined.contains("can't find window")
+        || joined.contains("could not find window")
         || joined.contains("failed to find window")
         || joined.contains("window not found")
         || joined.contains("cannot find window")
     {
         return FailureReason::WindowClosed;
     }
-    if joined.contains("failed to capture image")
-        || joined.contains("error 5")
+    // Win32 codes gdigrab reports once the window it was capturing is gone.
+    if ["(error 6)", "(error 8)", "(error 1400)"]
+        .iter()
+        .any(|code| joined.contains(&format!("failed to capture image {code}")))
+    {
+        return FailureReason::WindowClosed;
+    }
+    if joined.contains("failed to capture")
         || joined.contains("access is denied")
         || joined.contains("access denied")
-        || joined.contains("failed to capture")
     {
         return FailureReason::CaptureDenied;
     }
@@ -106,7 +129,7 @@ pub fn sanitized_stderr_for_log(lines: &[String]) -> String {
 
 fn sanitize_line(line: &str) -> String {
     let lower = line.to_ascii_lowercase();
-    if lower.contains("title=") || lower.contains("window with title") {
+    if lower.contains("title=") || lower.contains("find window") {
         return "[ffmpeg window target omitted]".into();
     }
     // Drop quoted segments; FFmpeg often quotes the capture target.
@@ -147,6 +170,32 @@ mod tests {
         assert_eq!(classify_stderr(&l), FailureReason::WindowClosed);
         let logged = sanitized_stderr_for_log(&l);
         assert!(!logged.contains("Secret Meeting Title"), "{logged}");
+    }
+
+    #[test]
+    fn real_missing_window_message_is_known_and_its_title_is_not_logged() {
+        // The apostrophe in "Can't" must not shift which part counts as quoted.
+        let l = lines("[in#0 @ 000] Can't find window 'Secret Meeting Title', aborting.");
+        assert_eq!(classify_stderr(&l), FailureReason::WindowClosed);
+        assert!(!sanitized_stderr_for_log(&l).contains("Secret"));
+    }
+
+    #[test]
+    fn a_window_closed_while_recording_is_not_reported_as_access_denied() {
+        let l = lines("[in#0/gdigrab @ 000] Failed to capture image (error 8)");
+        assert_eq!(classify_stderr(&l), FailureReason::WindowClosed);
+    }
+
+    #[test]
+    fn a_lost_picture_is_remembered_after_the_tail_moves_on() {
+        let tail = StderrTail::new();
+        assert_eq!(tail.capture_lost(), None);
+        tail.push("[gdigrab @ 000] Failed to capture image (error 5)".into());
+        for i in 0..(STDERR_TAIL_LINES + 5) {
+            tail.push(format!("line {i}"));
+        }
+        assert_eq!(tail.capture_lost(), Some(FailureReason::CaptureDenied));
+        assert_eq!(tail.classify(), FailureReason::CaptureDenied);
     }
 
     #[test]

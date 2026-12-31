@@ -159,6 +159,12 @@ impl ScreenRecorder {
         self.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))
     }
 
+    /// True while the picture is still being recorded. FFmpeg outlives a lost picture as long as
+    /// audio arrives, so [`is_running`](Self::is_running) alone is not enough.
+    pub fn is_capturing(&mut self) -> bool {
+        self.stderr_tail.capture_lost().is_none() && self.is_running()
+    }
+
     /// True after [`stop`] has begun, so a watchdog can ignore the normal shutdown.
     pub fn stop_requested(&self) -> bool {
         self.stop_flag.load(Ordering::SeqCst) || self.result.is_some()
@@ -251,7 +257,7 @@ impl ScreenRecorder {
         let (is_complete, message) = if size == 0 {
             (false, "输出为 0 字节，录制失败。")
         } else {
-            let complete = exit_ok && playable;
+            let complete = exit_ok && playable && self.stderr_tail.capture_lost().is_none();
             let msg = if complete {
                 "录制完成，MP4 可播放。"
             } else if info.is_none() {

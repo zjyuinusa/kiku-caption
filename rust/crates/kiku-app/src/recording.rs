@@ -29,12 +29,11 @@ pub struct RecordingStatus {
 }
 
 impl RecordingStatus {
-    pub fn from_result(result: &RecordingResult, from_ms: u64, unexpected: bool) -> Self {
+    pub fn from_result(result: &RecordingResult, from_ms: u64) -> Self {
         let playable = result.is_playable;
         let complete = result.is_complete;
         let failed = !playable;
         let incomplete = playable && !complete;
-        let _ = unexpected;
         let reason = result.failure_reason.unwrap_or(FailureReason::Unknown).as_str().to_string();
         Self {
             complete,

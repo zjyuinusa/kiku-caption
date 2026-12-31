@@ -352,10 +352,9 @@ async fn bring_up(
             kept_voices = Some(voices);
         }
     } else if let Some(path) = recording_path.clone() {
-        match start_recorder(&state.base, &settings, path, RecordingAudio::OwnLoopback).await {
-            Ok(started) => recorder = Some(started),
-            Err(error) => note_recording_start_failed(app, session_id, &error, &recording_alerted, &recording_reason),
-        }
+        // Recording is all this meeting does, so without it there is nothing to start.
+        recorder =
+            Some(start_recorder(&state.base, &settings, path, RecordingAudio::OwnLoopback).await?);
     }
 
     Ok(Live {
@@ -440,7 +439,7 @@ fn spawn_recording_watch(app: AppHandle, session_id: Uuid) {
             if recorder.stop_requested() {
                 break;
             }
-            if recorder.is_running() {
+            if recorder.is_capturing() {
                 continue;
             }
             let from_ms = live.started_at.elapsed().as_millis() as u64;
@@ -779,7 +778,7 @@ fn finish_recording(app: &AppHandle, live: &Live, result: Option<&kiku_recording
         .unwrap_or_else(|p| p.into_inner())
         .unwrap_or_else(|| live.started_at.elapsed().as_millis() as u64);
     let mut status = if let Some(result) = result {
-        crate::recording::RecordingStatus::from_result(result, from_ms, live.recording_alerted.load(Ordering::SeqCst))
+        crate::recording::RecordingStatus::from_result(result, from_ms)
     } else {
         crate::recording::RecordingStatus {
             complete: false,

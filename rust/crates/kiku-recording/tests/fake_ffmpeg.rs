@@ -37,6 +37,15 @@ fn main() {
             eprintln!("[gdigrab @ 000] Failed to capture image (error 5)");
             std::process::exit(1);
         }
+        "picture_lost" => {
+            if let Some(path) = output {
+                let _ = std::fs::write(&path, playable_mp4());
+            }
+            std::thread::sleep(Duration::from_millis(300));
+            eprintln!("[in#0/gdigrab @ 000] Failed to capture image (error 8)");
+            wait_for_quit();
+            std::process::exit(0);
+        }
         "write_nothing" => {
             wait_for_quit();
             std::process::exit(0);
@@ -220,6 +229,27 @@ fn fake_ffmpeg_partial_playable_file_is_incomplete_not_failed() {
     assert!(!result.is_complete);
     assert!(result.is_playable, "{result:?}");
     assert!(mp4::inspect(&path).unwrap().is_playable());
+}
+
+/// What the real FFmpeg does when the window closes mid-meeting: it keeps muxing audio, then exits
+/// with code 0 and a playable file.
+#[test]
+fn a_lost_picture_is_noticed_while_ffmpeg_keeps_running() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_tx, audio) = audio();
+    let mut rec = ScreenRecorder::start(options(dir.path(), "picture_lost.mp4"), audio).expect("start");
+    let start = Instant::now();
+    while rec.is_capturing() {
+        assert!(start.elapsed() < Duration::from_secs(3), "the lost picture was not noticed");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(rec.is_running());
+    assert_eq!(rec.failure_reason(), FailureReason::WindowClosed);
+    let result = rec.stop();
+    assert_eq!(result.exit_code, Some(0));
+    assert!(result.is_playable);
+    assert!(!result.is_complete, "{result:?}");
+    assert_eq!(result.failure_reason, Some(FailureReason::WindowClosed));
 }
 
 #[test]

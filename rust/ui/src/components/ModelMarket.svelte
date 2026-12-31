@@ -306,7 +306,7 @@
     {#if runtimeCheck}<span class:warn={runtimeMissing}>{runtimeMissing ? t("Market.Fact.RuntimeMissing") : t("Market.Fact.RuntimeOk")}</span>{/if}
   </div>
   {#if runtimeMissing}<p class="notice bad small">{t("Market.RuntimeMissing")}</p>{/if}
-  {#if type === "tts" || type === "all"}
+  {#if type === "tts"}
     <div class="voices engines">
       {#each TTS_LANGS as code (code)}
         <label class="voice-row">
@@ -325,7 +325,6 @@
         </label>
       {/each}
     </div>
-    <p class="small muted">{t("Market.Supertonic.NoChinese")}</p>
   {/if}
 
   <p class="small muted">
@@ -381,7 +380,7 @@
                 {/if}
                 {#if scopeLabel(m, codes.length)}<span class="chip">{scopeLabel(m, codes.length)}</span>{/if}
                 {#if modeLabel(m)}<span class="chip" title={t(m.streaming ? "Market.Chip.Streaming.Tip" : "Market.Chip.Sentence.Tip")}>{modeLabel(m)}</span>{/if}
-                {#if m.kind !== "tts" && (m.totalBytes || m.sizeLabel)}<span class="chip">{m.sizeLabel && m.totalBytes ? `${m.sizeLabel} · ${size}` : m.sizeLabel || size}</span>{/if}
+                {#if isSupertonic(m)}<span class="chip">{size}</span>{:else if m.kind !== "tts" && (m.totalBytes || m.sizeLabel)}<span class="chip">{m.sizeLabel && m.totalBytes ? `${m.sizeLabel} · ${size}` : m.sizeLabel || size}</span>{/if}
                 {#if speedLabel(m)}<span class="chip">{speedLabel(m)}</span>{/if}
               </div>
 
@@ -425,7 +424,6 @@
                       <p class="small muted">{t("Market.WindowsTts.PipelineOnly")}</p>
                     {/if}
                   {:else if isSupertonic(m)}
-                    <p class="small muted">{t("Market.Supertonic.NoChinese")}</p>
                     {#if m.installed}
                       <div class="voices">
                         {#each SUPER_LANGS as code (code)}
@@ -713,6 +711,8 @@
     gap: 6px;
   }
   .engines {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 6px 16px;
     margin: 4px 0 8px;
   }
   .voice-row {

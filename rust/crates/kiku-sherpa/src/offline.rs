@@ -90,6 +90,8 @@ pub struct OfflineRecognizer {
     plain_hotwords: bool,
     hotwords: RwLock<Option<CString>>,
     whisper: Option<WhisperDecoding>,
+    /// SenseVoice sometimes writes Japanese word by word (`うち の 中学`), mostly for short audio.
+    spaced_cjk: bool,
 }
 
 /// Whisper rewrites its decoder config on every call, so calls take turns.
@@ -223,7 +225,7 @@ impl OfflineRecognizer {
             OfflineModel::Whisper { language, .. } => Some(WhisperDecoding { language: language.clone(), turn: Mutex::new(()) }),
             _ => None,
         };
-        Ok(Self { rt: rt.clone(), handle, encoder, plain_hotwords: strings.bpe_vocab.is_some(), hotwords: RwLock::new(None), whisper })
+        Ok(Self { rt: rt.clone(), handle, encoder, plain_hotwords: strings.bpe_vocab.is_some(), hotwords: RwLock::new(None), whisper, spaced_cjk: matches!(cfg.model, OfflineModel::SenseVoice { .. }) })
     }
 
     /// True when this recognizer was created for hotword decoding.
@@ -250,7 +252,7 @@ impl OfflineRecognizer {
             return Ok(String::new());
         }
         let Some(w) = &self.whisper else {
-            return self.decode(samples, &[]).map(|(text, _)| text);
+            return self.decode(samples, &[]).map(|(text, _)| if self.spaced_cjk { join_cjk(&text) } else { text });
         };
         let _turn = w.turn.lock().unwrap_or_else(|e| e.into_inner());
         let mut out = String::new();
@@ -324,6 +326,25 @@ pub(crate) fn tidy_spaces(text: &str) -> String {
             out.extend(&chars[i..end]);
         }
         i = end;
+    }
+    out
+}
+
+/// Drops the spaces between two Han or kana characters. Korean and Latin words keep theirs.
+fn join_cjk(text: &str) -> String {
+    let cjk = |c: char| matches!(c, '\u{3005}' | '\u{3040}'..='\u{30FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}');
+    let mut out = String::with_capacity(text.len());
+    let mut spaces = 0;
+    for c in text.chars() {
+        if c == ' ' {
+            spaces += 1;
+            continue;
+        }
+        if !(cjk(c) && out.chars().next_back().is_some_and(cjk)) {
+            out.extend(std::iter::repeat_n(' ', spaces));
+        }
+        spaces = 0;
+        out.push(c);
     }
     out
 }
@@ -470,6 +491,14 @@ mod tests {
         assert_eq!(tidy_spaces("一 （二） 三"), "一（二）三");
         assert_eq!(tidy_spaces("回です。  今日ですね、  今井"), "回です。今日ですね、今井");
         assert_eq!(tidy_spaces("a  b"), "a  b");
+    }
+
+    #[test]
+    fn spaces_between_cjk_characters_go_and_word_spaces_stay() {
+        assert_eq!(join_cjk("うち の 中学 は 弁当 制 で 持っ ていき。"), "うちの中学は弁当制で持っていき。");
+        assert_eq!(join_cjk("조금만 생각을 하면서"), "조금만 생각을 하면서");
+        assert_eq!(join_cjk("我用 AI 工具 开会 at 9 am"), "我用 AI 工具开会 at 9 am");
+        assert_eq!(join_cjk(""), "");
     }
 
     #[test]

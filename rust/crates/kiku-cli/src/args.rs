@@ -37,12 +37,14 @@ pub struct Cli {
 
     /// 本地模式的热词文件（UTF-8，每行一个词，可写 `词 :2.5` 单独指定分数，`#` 开头为注释）。
     /// 有热词时日语 CTC 模型改用 kiku-ctc 前缀束搜索，transducer（含流式）改用 sherpa modified beam search；识别结果不做替换。
+    /// Whisper 和 SenseVoice 不支持热词，会忽略它。
     #[arg(long, global = true)]
     hotwords: Option<PathBuf>,
 
-    /// 本地模式用哪个识别模型：offline（默认，与桌面版默认一致：日语 Parakeet CTC、英语 Parakeet v3、
-    /// 中文 X-ASR 离线）、streaming（日语 / 英语 Nemotron 560 ms、中文 X-ASR 流式 160 ms）、
-    /// tinyasr（TinyASR INT4 Zipformer，约 40 MB，低端机轻量方案），或该语言的模型目录 id。
+    /// 本地模式用哪个识别模型：offline（默认，与桌面版默认一致：日语 Parakeet CTC、英语和欧洲语言 Parakeet v3、
+    /// 中文 X-ASR 离线、韩语 / 粤语 SenseVoice、其余 Whisper small）、streaming（中文 X-ASR 流式 160 ms，
+    /// 其余 Nemotron 560 ms）、tinyasr（TinyASR INT4 Zipformer，约 40 MB，低端机轻量方案），
+    /// 或支持该语言的模型目录 id（如 whisper-tiny、whisper-base、whisper-small、whisper-medium、whisper-turbo、sensevoice-small）。
     /// realtime 配合 --use-app-settings 时默认取桌面版为该语言选的模型。
     #[arg(long, global = true, value_name = "offline|streaming|tinyasr|ID")]
     local_model: Option<String>,
@@ -121,10 +123,10 @@ pub enum Command {
     Transcribe {
         /// WAV 路径。
         wav: PathBuf,
-        /// `local`：本机流式模型（日语 Nemotron 3.5、英语 Nemotron EN、中文 X-ASR）。`api`：按 VAD 切段调用 ASR API。
+        /// `local`：本机识别模型（见 --local-model）。`api`：按 VAD 切段调用 ASR API。
         #[arg(long, value_enum)]
         mode: TranscribeMode,
-        /// 识别语言：`ja`、`zh`、`en` 或 `auto`。本地模式按语言选模型，`auto` 按 ja 处理。
+        /// 识别语言：zh en ja ko yue es fr de pt it ru ar hi id vi th tr。本地模式按语言选模型，必须指定其一。
         /// API 模式的 `auto` 不指定语言。默认 ja；`--use-app-settings` 时默认用设置里的识别语言
         /// （本地模式用本地识别语言）。
         #[arg(long)]
@@ -146,11 +148,11 @@ pub enum Command {
     Realtime {
         /// 16 kHz 单声道 WAV，或其他可由 ffmpeg 解码的音频。
         input: PathBuf,
-        /// `local`（默认）：本机流式模型（日语 Nemotron 3.5、英语 Nemotron EN、中文 X-ASR）。`api`：云端流式识别（百炼 qwen3-asr-flash-realtime），
+        /// `local`（默认）：本机识别模型（见 --local-model）。`api`：云端流式识别（百炼 qwen3-asr-flash-realtime），
         /// 需要 `--use-app-settings`；服务商没有选流式协议时用它预设的流式模型。会产生少量费用。
         #[arg(long, value_enum, default_value = "local")]
         engine: RealtimeEngine,
-        /// 识别语言：`ja`、`en` 或 `zh`。本地引擎按它选模型。默认 ja；`--use-app-settings`
+        /// 识别语言：zh en ja ko yue es fr de pt it ru ar hi id vi th tr。本地引擎按它选模型。默认 ja；`--use-app-settings`
         /// 时默认用设置里的本地识别语言（`--engine api` 用识别语言）。
         #[arg(long)]
         language: Option<String>,
@@ -187,7 +189,7 @@ pub enum Command {
         /// 只用这一秒之前开始的字幕。
         #[arg(long)]
         to: Option<f64>,
-        /// 纪要语言：zh、ja、en。默认跟随设置（纪要输出语言，否则界面语言）。
+        /// 纪要语言：语言代码（如 zh、ja、en、fr）。默认跟随设置（纪要输出语言，否则界面语言）。
         #[arg(long)]
         language: Option<String>,
         /// 会议形式：group（默认）或 single。
@@ -208,7 +210,7 @@ pub enum Command {
     },
     /// 向 ASR API 发送 1 秒测试音，打印延迟与识别字数。不发送会议音频，不打印密钥。
     TestApi {
-        /// 测试用的语言提示：`ja`、`zh`、`en` 或 `auto`。默认 ja。
+        /// 测试用的语言提示：语言代码（如 `ja`、`zh`、`en`、`fr`）或 `auto`。默认 ja。
         #[arg(long)]
         language: Option<String>,
     },

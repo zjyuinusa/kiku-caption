@@ -77,13 +77,13 @@ impl Translator for LocalTranslator {
         if req.text.trim().is_empty() {
             return Err(ApiError::new(TranslationErrorCode::InvalidResponse, "空文本不翻译。"));
         }
-        if kiku_core::same_language(&req.source_language, &req.target_language) {
+        let src = local_source(&req.source_language, &req.text);
+        if kiku_core::same_language(&src, &req.target_language) {
             return Ok(req.text.clone());
         }
         let worker = self.engine.worker()?;
         let wait = self.wait;
         let text = req.text.clone();
-        let src = req.source_language.clone();
         let tgt = req.target_language.clone();
         let stats = tokio::task::spawn_blocking(move || {
             if wait {
@@ -113,6 +113,14 @@ impl Translator for RoutingTranslator {
     }
 }
 
+/// M2M100 needs a concrete source: in `auto` sessions it is read from the caption itself.
+fn local_source(source: &str, text: &str) -> String {
+    match kiku_core::language_tag(source).as_str() {
+        "auto" | "und" => kiku_core::detect_language(text).map_or_else(|| source.to_string(), str::to_string),
+        _ => source.to_string(),
+    }
+}
+
 fn map_mt(e: MtError) -> ApiError {
     match e {
         MtError::Dropped => ApiError::new(TranslationErrorCode::ServiceUnavailable, e.to_string()),
@@ -120,5 +128,18 @@ fn map_mt(e: MtError) -> ApiError {
             ApiError::new(TranslationErrorCode::InvalidConfig, e.to_string())
         }
         MtError::Translate(_) => ApiError::new(TranslationErrorCode::Unknown, e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_automatic_source_is_read_from_the_caption() {
+        assert_eq!(local_source("auto", "Сегодня у нас совещание"), "ru");
+        assert_eq!(local_source("auto", "Nous avons une réunion avec les clients"), "fr");
+        assert_eq!(local_source("auto", "……"), "auto");
+        assert_eq!(local_source("yue", "今天开会"), "yue");
     }
 }

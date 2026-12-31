@@ -426,15 +426,19 @@ pub fn extract_json(reply: &str) -> Option<Value> {
 }
 
 fn cap(s: &str) -> String {
-    let flat: String = s.replace(['\r', '\n'], " ").trim().chars().take(MAX_STRING).collect();
-    speaker_tokens(&flat)
+    let flat = s.replace(['\r', '\n'], " ");
+    speaker_tokens(kiku_core::lang::truncate_chars(flat.trim(), MAX_STRING))
 }
 
 /// Spelled-out speaker labels a model writes instead of the token (`说话人1`, `話者2`, `Speaker 3`)
 /// become `{S1}`…, so renaming a speaker still reaches them. A bare `S1` is left alone in prose
 /// (it may be a product name such as S3); see [`owner_token`] for the owner field.
 fn speaker_tokens(text: &str) -> String {
-    const PREFIXES: [&str; 6] = ["说话人", "說話人", "发言人", "話者", "発言者", "Speaker "];
+    const PREFIXES: &[&str] = &[
+        "说话人", "說話人", "发言人", "發言人", "講者", "話者", "発言者", "Speaker ", "화자 ", "화자", "발화자 ", "발화자",
+        "Hablante ", "Orador ", "Locuteur ", "Intervenant ", "Sprecher ", "Falante ", "Parlante ", "Говорящий ", "Спикер ",
+        "المتحدث ", "वक्ता ", "Pembicara ", "Người nói ", "ผู้พูด ", "ผู้พูด", "Konuşmacı ",
+    ];
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     'scan: while !rest.is_empty() {
@@ -518,7 +522,8 @@ fn bigrams(text: &str) -> std::collections::HashSet<(char, char)> {
         };
     }
     clean.push_str(rest);
-    let chars: Vec<char> = fold_key(&clean).chars().filter(|c| c.is_alphanumeric()).collect();
+    let chars: Vec<char> =
+        fold_key(&clean).chars().filter(|c| c.is_alphanumeric() || kiku_core::lang::is_combining_mark(*c)).collect();
     chars.windows(2).map(|w| (w[0], w[1])).collect()
 }
 
@@ -614,7 +619,39 @@ pub struct ThemeRange {
     pub summary: String,
 }
 
+/// The prompts' examples are Chinese. For the languages added after zh, ja and en they are given
+/// in English, so a model is not drawn into answering in Chinese.
+fn localized_examples(lang: &str, mut prompt: String) -> String {
+    const EXAMPLES: [(&str, &str); 15] = [
+        ("线上最多100人，先到先得", "At most 100 people online, first come first served"),
+        ("人数已确定", "Attendance decided"),
+        ("40 Chinese characters or 25 words", "25 words"),
+        ("12 Chinese characters or about 6 words", "about 6 words"),
+        ("Q3 预算调整", "Q3 budget change"),
+        ("登录故障排查", "Login outage investigation"),
+        ("梯度下降", "Gradient descent"),
+        ("部署的三步", "Three steps of deployment"),
+        ("说话人1", "Speaker 1"),
+        ("暂定周五", "Tentatively Friday"),
+        ("周五下午3点开评审会", "Review meeting Friday at 3 pm"),
+        ("采用方案A", "Adopt plan A"),
+        ("问一下会议室能否预约", "Ask whether the meeting room can be booked"),
+        ("准备方案A的报价", "Prepare the quote for plan A"),
+        ("usually ending in ?, か or 吗", "usually ending in ?, ؟ or another question marker of its language"),
+    ];
+    if !matches!(kiku_core::local_language(lang), None | Some("zh" | "ja" | "en" | "yue")) {
+        for (zh, en) in EXAMPLES {
+            prompt = prompt.replace(zh, en);
+        }
+    }
+    prompt
+}
+
 pub fn rolling_system(meeting_type: MeetingType, lang: &str, glossary: &Glossary) -> String {
+    localized_examples(lang, rolling_prompt(meeting_type, lang, glossary))
+}
+
+fn rolling_prompt(meeting_type: MeetingType, lang: &str, glossary: &Glossary) -> String {
     if meeting_type == MeetingType::SinglePresenter {
         return lecture_rolling_system(lang, glossary);
     }
@@ -894,7 +931,11 @@ fn caption_term(mut term: Term, said: &str) -> Option<Term> {
         let k = fold_key(s);
         !k.is_empty() && said.contains(&k)
     };
-    let latin = term.name.chars().filter(|c| c.is_alphanumeric()).all(|c| c.is_ascii());
+    let latin = term
+        .name
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .all(|c| c.is_ascii_alphanumeric() || kiku_core::lang::is_latin_letter(c));
     (in_captions(&term.name) || (latin && term.heard.iter().any(|h| in_captions(h)))).then_some(term)
 }
 
@@ -1040,7 +1081,7 @@ fn apply_qa(minutes: &mut Minutes, items: Vec<QaItem>, tl: &Timeline, lo: i64, h
 }
 
 pub fn grouping_system(lang: &str) -> String {
-    format!(
+    localized_examples(lang, format!(
         "You group a numbered list of meeting points into themes for ordinary work-meeting minutes. You do not see the transcript and you do not rewrite the points.\n\
 A theme is one agenda item: one matter being discussed or decided, such as a project status, a problem and its fix, a plan, or a decision. It is not each question or sub-point.\n\
 Consecutive discussion of the same matter stays one theme, including tangents that come back to it. Split only when the matter clearly changes.\n\
@@ -1054,12 +1095,12 @@ Themes are contiguous ranges of point numbers, in order, covering every point ex
 Schema: {{\"themes\":[{{\"from\":number,\"to\":number,\"title\":string,\"summary\":string}}],\"title\":string,\"summary\":string}}\n\
 `from` and `to` are inclusive point numbers (P5 is 5).\n",
         language_name(lang)
-    )
+    ))
 }
 
 /// Chapters of a lecture: the same range schema as [`grouping_system`], coarser than agenda items.
 pub fn lecture_grouping_system(lang: &str) -> String {
-    format!(
+    localized_examples(lang, format!(
         "You group a numbered list of lecture knowledge points into chapters, like the chapters of a lecture or a YouTube video. You do not see the transcript and you do not rewrite the points.\n\
 A chapter is one part of what was taught. It is broader than a single agenda item or sub-point: a concept together with the examples that follow it, or one stage of a procedure, stays one chapter.\n\
 Consecutive teaching of the same subject stays one chapter, including short asides that come back to it. Split only when the subject clearly changes.\n\
@@ -1073,13 +1114,13 @@ Chapters are contiguous ranges of point numbers, in order, covering every point 
 Schema: {{\"themes\":[{{\"from\":number,\"to\":number,\"title\":string,\"summary\":string}}],\"title\":string,\"summary\":string}}\n\
 `from` and `to` are inclusive point numbers (P5 is 5).\n",
         language_name(lang)
-    )
+    ))
 }
 
 /// The end-of-meeting review of the conclusions and todos noted while the meeting ran. It only
 /// marks items as outdated; [`apply_review`] removes those whose reason checks out.
 pub fn review_system(lang: &str) -> String {
-    format!(
+    localized_examples(lang, format!(
         "You check the conclusions and todos of finished meeting minutes against each other and against the meeting's points. You do not rewrite anything.\n\
 CONCLUSIONS SO FAR (C1, C2, …) and TODOS SO FAR (T1, T2, …) were noted while the meeting ran. They are true records even when no point mentions them (the points are only a summary), but some became outdated by the end. Judge every one in `review`, in order. First list in `related` the other items and points on the same subject (later ones matter most), then give one `status`:\n\
 - \"keep\": still true or still to be done. Most items are this.\n\
@@ -1093,7 +1134,7 @@ Check each todo against every conclusion and point: a todo whose question a conc
 Schema: {{\"review\":[{{\"id\":\"C1 or T1\",\"related\":[\"C2, T3 or P5\"],\"status\":\"keep|repeat|changed|settled|cancelled\",\"by\":\"C2, T3 or P5\"}}]}}\n\
 Write any free text in {}.\n",
         language_name(lang)
-    )
+    ))
 }
 
 /// The removals in a review reply; an unreadable reply removes nothing.
@@ -1442,7 +1483,29 @@ struct Labels {
     footer: &'static str,
 }
 
+/// Headings for the other caption languages, in the field order of [`Labels`].
+const MORE_LABELS: [(&str, [&str; 27]); 14] = [
+    ("ko", ["요약", "주제", "요점", "장", "핵심 내용", "단계", "질의응답", "질문자", "원인 분석", "결론", "할 일", "용어", "용어와 개념", "담당자", "기한", "자막 표기", "미정", "없음", "진행 중", "형식", "일시", "강의", "그룹 토론", "최종본", "업데이트 중 ({0}까지)", "회의록", "KikuCaption이 확정된 자막으로 생성했습니다."]),
+    ("yue", ["摘要", "議題", "重點", "章節", "知識點", "步驟", "問答", "提問者", "魚骨分析", "結論", "待辦事項", "術語", "術語同概念", "負責人", "截止", "字幕寫法", "未確定", "暫無", "進行中", "形式", "時間", "講座", "多人討論", "定稿", "更新緊（已到 {0}）", "會議紀錄", "由 KikuCaption 根據已確認嘅字幕生成。"]),
+    ("es", ["Resumen", "Temas", "Puntos", "Capítulos", "Conceptos clave", "Pasos", "Preguntas y respuestas", "Pregunta de", "Análisis de causas", "Conclusiones", "Tareas", "Términos", "Términos y conceptos", "Responsable", "Plazo", "oído como", "Sin especificar", "Ninguno", "en curso", "Formato", "Fecha", "Conferencia", "Debate en grupo", "Final", "Actualizando (hasta {0})", "Notas de la reunión", "Generado por KikuCaption a partir de subtítulos confirmados."]),
+    ("fr", ["Résumé", "Sujets", "Points", "Chapitres", "Notions clés", "Étapes", "Questions-réponses", "Posée par", "Analyse des causes", "Conclusions", "Actions", "Termes", "Termes et notions", "Responsable", "Échéance", "entendu comme", "Non précisé", "Aucun", "en cours", "Format", "Date", "Cours", "Discussion de groupe", "Version finale", "Mise à jour en cours (jusqu'à {0})", "Compte rendu de réunion", "Généré par KikuCaption à partir des sous-titres confirmés."]),
+    ("de", ["Zusammenfassung", "Themen", "Punkte", "Kapitel", "Kerninhalte", "Schritte", "Fragen und Antworten", "Gefragt von", "Ursachenanalyse", "Ergebnisse", "Aufgaben", "Begriffe", "Begriffe und Konzepte", "Verantwortlich", "Fällig", "gehört als", "Nicht angegeben", "Keine", "läuft", "Format", "Datum", "Vortrag", "Gruppendiskussion", "Endfassung", "Wird aktualisiert (bis {0})", "Besprechungsnotizen", "Von KikuCaption aus bestätigten Untertiteln erstellt."]),
+    ("pt", ["Resumo", "Tópicos", "Pontos", "Capítulos", "Conceitos-chave", "Etapas", "Perguntas e respostas", "Perguntado por", "Análise de causas", "Conclusões", "Tarefas", "Termos", "Termos e conceitos", "Responsável", "Prazo", "ouvido como", "Não especificado", "Nenhum", "em andamento", "Formato", "Data", "Palestra", "Discussão em grupo", "Final", "Atualizando (até {0})", "Notas da reunião", "Gerado pelo KikuCaption a partir de legendas confirmadas."]),
+    ("it", ["Riepilogo", "Argomenti", "Punti", "Capitoli", "Concetti chiave", "Passaggi", "Domande e risposte", "Chiesto da", "Analisi delle cause", "Conclusioni", "Attività", "Termini", "Termini e concetti", "Responsabile", "Scadenza", "sentito come", "Non specificato", "Nessuno", "in corso", "Formato", "Data", "Lezione", "Discussione di gruppo", "Definitivo", "Aggiornamento in corso (fino a {0})", "Note della riunione", "Generato da KikuCaption dai sottotitoli confermati."]),
+    ("ru", ["Краткое содержание", "Темы", "Основные пункты", "Главы", "Ключевые понятия", "Шаги", "Вопросы и ответы", "Спросил", "Анализ причин", "Выводы", "Задачи", "Термины", "Термины и понятия", "Ответственный", "Срок", "в субтитрах", "Не указано", "Нет", "продолжается", "Формат", "Дата", "Лекция", "Групповое обсуждение", "Итоговая версия", "Обновляется (до {0})", "Протокол встречи", "Создано KikuCaption по подтверждённым субтитрам."]),
+    ("ar", ["الملخص", "المواضيع", "النقاط", "الفصول", "المفاهيم الأساسية", "الخطوات", "الأسئلة والأجوبة", "السائل", "تحليل الأسباب", "الاستنتاجات", "المهام", "المصطلحات", "المصطلحات والمفاهيم", "المسؤول", "الموعد النهائي", "كما ورد في النص", "غير محدد", "لا يوجد", "جارٍ", "النوع", "التاريخ", "محاضرة", "نقاش جماعي", "نسخة نهائية", "قيد التحديث (حتى {0})", "محضر الاجتماع", "أنشأه KikuCaption من النصوص المؤكدة."]),
+    ("hi", ["सारांश", "विषय", "मुख्य बिंदु", "अध्याय", "मुख्य अवधारणाएँ", "चरण", "प्रश्नोत्तर", "पूछने वाले", "कारण विश्लेषण", "निष्कर्ष", "कार्य", "शब्द", "शब्द और अवधारणाएँ", "ज़िम्मेदार", "समय सीमा", "कैप्शन में", "निर्दिष्ट नहीं", "कोई नहीं", "जारी", "प्रारूप", "तारीख", "व्याख्यान", "समूह चर्चा", "अंतिम", "अपडेट हो रहा है ({0} तक)", "बैठक के नोट्स", "KikuCaption द्वारा पुष्ट कैप्शन से बनाया गया।"]),
+    ("id", ["Ringkasan", "Topik", "Poin", "Bab", "Poin penting", "Langkah", "Tanya jawab", "Ditanyakan oleh", "Analisis penyebab", "Kesimpulan", "Tindak lanjut", "Istilah", "Istilah dan konsep", "Penanggung jawab", "Tenggat", "terdengar sebagai", "Belum ditentukan", "Tidak ada", "berlangsung", "Format", "Tanggal", "Kuliah", "Diskusi kelompok", "Final", "Memperbarui (hingga {0})", "Catatan rapat", "Dibuat oleh KikuCaption dari teks yang telah dikonfirmasi."]),
+    ("vi", ["Tóm tắt", "Chủ đề", "Ý chính", "Chương", "Kiến thức chính", "Các bước", "Hỏi đáp", "Người hỏi", "Phân tích nguyên nhân", "Kết luận", "Việc cần làm", "Thuật ngữ", "Thuật ngữ và khái niệm", "Người phụ trách", "Hạn chót", "nghe thành", "Chưa xác định", "Không có", "đang diễn ra", "Hình thức", "Thời gian", "Bài giảng", "Thảo luận nhóm", "Bản chính thức", "Đang cập nhật (đến {0})", "Biên bản cuộc họp", "Do KikuCaption tạo từ phụ đề đã xác nhận."]),
+    ("th", ["สรุป", "หัวข้อ", "ประเด็น", "บท", "ประเด็นความรู้", "ขั้นตอน", "ถามตอบ", "ผู้ถาม", "การวิเคราะห์สาเหตุ", "ข้อสรุป", "สิ่งที่ต้องทำ", "คำศัพท์", "คำศัพท์และแนวคิด", "ผู้รับผิดชอบ", "กำหนดส่ง", "ในคำบรรยาย", "ไม่ระบุ", "ไม่มี", "กำลังดำเนินอยู่", "รูปแบบ", "วันที่", "การบรรยาย", "การอภิปรายกลุ่ม", "ฉบับสมบูรณ์", "กำลังอัปเดต (ถึง {0})", "บันทึกการประชุม", "สร้างโดย KikuCaption จากคำบรรยายที่ยืนยันแล้ว"]),
+    ("tr", ["Özet", "Konular", "Maddeler", "Bölümler", "Temel bilgiler", "Adımlar", "Soru-cevap", "Soran", "Neden analizi", "Sonuçlar", "Yapılacaklar", "Terimler", "Terimler ve kavramlar", "Sorumlu", "Son tarih", "altyazıda", "Belirtilmedi", "Yok", "devam ediyor", "Biçim", "Tarih", "Ders", "Grup tartışması", "Son sürüm", "Güncelleniyor ({0} itibarıyla)", "Toplantı notları", "KikuCaption tarafından onaylanmış altyazılardan oluşturuldu."]),
+];
+
 fn labels(lang: &str) -> Labels {
+    if let Some((_, row)) = MORE_LABELS.iter().find(|(code, _)| *code == lang) {
+        let [summary, topics, points, chapters, knowledge, steps, qa, asker, fishbone, conclusions, todos, terms, terms_concepts, owner, due, heard, unspecified, empty, ongoing, meeting_type, date, single, group, final_status, rolling_status, untitled, footer] = *row;
+        return Labels { summary, topics, points, chapters, knowledge, steps, qa, asker, fishbone, conclusions, todos, terms, terms_concepts, owner, due, heard, unspecified, empty, ongoing, meeting_type, date, single, group, final_status, rolling_status, untitled, footer };
+    }
     match lang {
         "ja" => Labels {
             summary: "概要", topics: "トピック", points: "ポイント", chapters: "章", knowledge: "知識点",
@@ -1599,7 +1662,15 @@ pub fn builtin_template(meeting_type: &str) -> &'static str {
 pub fn render_markdown(m: &Minutes, names: &HashMap<String, String>, info: &RenderInfo) -> String {
     let data = render_context(m, names, info);
     let chosen = builtin_template(&m.meeting_type);
-    let md = crate::template::render(chosen, &data).unwrap_or_else(|e| {
+    // The templates punctuate in full width; the newer spaced languages and Thai get plain marks.
+    let plain;
+    let template = if matches!(kiku_core::local_language(&m.language), None | Some("zh" | "ja" | "en" | "yue")) {
+        chosen
+    } else {
+        plain = chosen.replace('：', ": ").replace('（', " (").replace('）', ")");
+        plain.as_str()
+    };
+    let md = crate::template::render(template, &data).unwrap_or_else(|e| {
         tracing::warn!(error = %e, "minutes template has an error; using the built-in meeting template");
         if chosen == DEFAULT_TEMPLATE {
             String::new()
@@ -1863,6 +1934,29 @@ mod tests {
         let kept = caption_term(t("ジェミニ", &["{S1}", "S2", "ジェミナイ"]), &said).unwrap();
         assert_eq!(kept.heard, vec!["ジェミナイ"]);
         assert!(rolling_system(MeetingType::GroupDiscussion, "zh", &Glossary::default()).contains("Never translate it"));
+        assert!(caption_term(t("Nestlé", &["ネスレ"]), &fold_key("ネスレの話")).is_some());
+    }
+
+    #[test]
+    fn every_caption_language_has_its_own_minutes() {
+        let han = |s: &str| s.chars().any(|c| ('\u{4E00}'..='\u{9FFF}').contains(&c));
+        let mut seen = std::collections::HashSet::new();
+        for l in kiku_core::CAPTION_LANGUAGES {
+            let group = rolling_system(MeetingType::GroupDiscussion, l.code, &Glossary::default());
+            let lecture = rolling_system(MeetingType::SinglePresenter, l.code, &Glossary::default());
+            assert!(group.contains(l.name) && lecture.contains(l.name), "{}", l.code);
+            let m = Minutes { language: l.code.into(), ..Minutes::default() };
+            let md = render_markdown(&m, &HashMap::new(), &RenderInfo::default());
+            assert!(seen.insert(md.clone()), "{} shares its headings", l.code);
+            if !matches!(l.code, "zh" | "ja" | "en" | "yue") {
+                for prompt in [group, lecture, grouping_system(l.code), lecture_grouping_system(l.code), review_system(l.code)] {
+                    assert!(!han(&prompt) && !prompt.contains("Chinese"), "{}: {prompt}", l.code);
+                }
+                assert!(!md.contains('：') && !han(&md), "{md}");
+            }
+        }
+        assert_eq!(speaker_tokens("Спикер 2 и Locuteur 3, 화자 1"), "{S2} и {S3}, {S1}");
+        assert!(bigrams("क्ष").contains(&('क', '\u{094D}')));
     }
 
     #[test]

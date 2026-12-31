@@ -52,6 +52,14 @@ pub struct ModelInstallStatus {
     pub verification_level: VerificationLevel,
     /// The local recognition language of a recognition model.
     pub language: Option<String>,
+    /// Every caption language the model serves.
+    pub languages: Vec<String>,
+    pub family: String,
+    pub size_label: String,
+    /// Rough speed tier: `fast`, `medium` or `slow`.
+    pub speed: String,
+    /// UI string key of the help text.
+    pub help_key: String,
     /// Dictionary hotwords bias this recognition model's decoding.
     pub supports_hotwords: bool,
     /// A streaming recognition model (decodes while speech goes on).
@@ -167,8 +175,12 @@ impl ModelDownloadCoordinator {
             path: path.map(|p| p.display().to_string()),
             verification_level,
             language: entry.language.clone(),
-            // Every local recognition model decodes dictionary hotwords (see `LocalModelType`).
-            supports_hotwords: entry.model_type.is_some(),
+            languages: entry.languages.clone(),
+            family: entry.family.clone(),
+            size_label: entry.size_label.clone(),
+            speed: entry.speed.clone(),
+            help_key: entry.help_key(),
+            supports_hotwords: entry.model_type.is_some_and(crate::LocalModelType::supports_hotwords),
             streaming: entry.is_streaming(),
             update_available,
         }
@@ -563,6 +575,11 @@ mod tests {
             install_dir: "test-model".into(),
             model_type: Some(crate::catalog::LocalModelType::NemoStreamingTransducer),
             language: Some("ja".into()),
+            languages: vec!["ja".into()],
+            family: String::new(),
+            streaming: false,
+            size_label: String::new(),
+            speed: String::new(),
             files: vec![file("model.onnx", a), file("tokens.txt", b)],
             archive: None,
         }
@@ -716,6 +733,11 @@ mod tests {
             install_dir: "test-tiny".into(),
             model_type: Some(crate::catalog::LocalModelType::TinyAsrOffline),
             language: Some("ja".into()),
+            languages: vec!["ja".into()],
+            family: String::new(),
+            streaming: false,
+            size_label: String::new(),
+            speed: String::new(),
             files: vec![file],
             archive: None,
         };
@@ -752,6 +774,11 @@ mod tests {
             install_dir: "test-tiny".into(),
             model_type: Some(crate::catalog::LocalModelType::TinyAsrOffline),
             language: Some("ja".into()),
+            languages: vec!["ja".into()],
+            family: String::new(),
+            streaming: false,
+            size_label: String::new(),
+            speed: String::new(),
             files: vec![file],
             archive: None,
         };
@@ -846,7 +873,7 @@ mod tests {
         let c = coordinator(dir.path(), vec![ok(b"x")], usage, ModelDownloadOptions::default());
         let cancel = CancellationToken::new();
         assert_eq!(c.install_by_id("silero-vad", &|_| {}, &cancel).await.unwrap_err().code(), "in-use");
-        assert_eq!(c.install_by_id("whisper-small", &|_| {}, &cancel).await.unwrap_err().code(), "unknown-component");
+        assert_eq!(c.install_by_id("whisper-huge", &|_| {}, &cancel).await.unwrap_err().code(), "unknown-component");
 
         let disabled = coordinator(dir.path(), vec![ok(b"x")], Arc::new(ModelUsageRegistry::new()), ModelDownloadOptions { enabled: false, ..Default::default() });
         assert!(!disabled.remote_configured());
@@ -868,6 +895,7 @@ mod tests {
         let c = coordinator(dir.path(), Vec::new(), Arc::new(ModelUsageRegistry::new()), ModelDownloadOptions::default());
         let all = c.statuses();
         let ids: Vec<&str> = all.iter().map(|s| s.component_id.as_str()).collect();
+        let ids = [&ids[..9], &ids[ids.len() - 3..]].concat();
         assert_eq!(
             ids,
             [
@@ -896,7 +924,8 @@ mod tests {
         // TinyASR total_bytes is the uncompressed size on disk.
         let tja = all.iter().find(|s| s.component_id == "tinyasr-ja").unwrap();
         assert_eq!(tja.total_bytes, 43_302_166 + 2_204_103);
-        let languages: Vec<Option<&str>> = all.iter().map(|s| s.language.as_deref()).collect();
+        let legacy: Vec<&ModelInstallStatus> = all[..9].iter().chain(&all[all.len() - 3..]).collect();
+        let languages: Vec<Option<&str>> = legacy.iter().map(|s| s.language.as_deref()).collect();
         assert_eq!(
             languages,
             [
@@ -906,11 +935,14 @@ mod tests {
                 None, None, None,
             ]
         );
-        let streaming: Vec<bool> = all.iter().map(|s| s.streaming).collect();
+        let streaming: Vec<bool> = legacy.iter().map(|s| s.streaming).collect();
         assert_eq!(streaming, [false, true, false, false, true, false, false, true, false, false, false, false]);
         let local_count = all.iter().filter(|s| s.kind == crate::ComponentKind::LocalAsrModel).count();
-        assert_eq!(local_count, 9);
-        assert!(all.iter().filter(|s| s.kind == crate::ComponentKind::LocalAsrModel).all(|s| s.supports_hotwords));
+        assert_eq!(local_count, 25);
+        for s in all.iter().filter(|s| s.kind == crate::ComponentKind::LocalAsrModel) {
+            assert_eq!(s.supports_hotwords, !matches!(s.family.as_str(), "whisper" | "sensevoice"), "{}", s.component_id);
+            assert!(!s.languages.is_empty() && s.help_key.ends_with(".Help"));
+        }
         assert!(!vad.supports_hotwords);
     }
 }

@@ -40,12 +40,11 @@ pub(crate) struct TranscribeJob {
     pub api: ResolvedApi,
 }
 
-/// `auto` is accepted. Local mode has one model per language (`ja`, `en`, `zh`); `auto` and any
-/// other value mean `ja` there.
-pub(crate) fn resolve_transcribe_language(mode: TranscribeMode, language: String) -> String {
+/// API mode accepts `auto`. Local mode needs one supported language to pick a model for.
+pub(crate) fn resolve_transcribe_language(mode: TranscribeMode, language: String) -> Result<String, CliError> {
     match mode {
-        TranscribeMode::Local => kiku_core::local_language(&language).into(),
-        TranscribeMode::Api => language,
+        TranscribeMode::Local => crate::local::local_language(&language).map(String::from),
+        TranscribeMode::Api => Ok(language),
     }
 }
 
@@ -456,14 +455,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn auto_is_japanese_for_local_and_kept_for_the_api() {
-        assert_eq!(resolve_transcribe_language(TranscribeMode::Local, "auto".into()), "ja");
-        assert_eq!(resolve_transcribe_language(TranscribeMode::Local, "AUTO".into()), "ja");
-        assert_eq!(resolve_transcribe_language(TranscribeMode::Local, "en".into()), "en");
-        assert_eq!(resolve_transcribe_language(TranscribeMode::Local, "zh-CN".into()), "zh");
-        assert_eq!(resolve_transcribe_language(TranscribeMode::Local, "ko".into()), "ja");
-        assert_eq!(resolve_transcribe_language(TranscribeMode::Api, "auto".into()), "auto");
-        assert_eq!(resolve_transcribe_language(TranscribeMode::Api, "zh".into()), "zh");
+    fn auto_is_refused_for_local_and_kept_for_the_api() {
+        let local = |l: &str| resolve_transcribe_language(TranscribeMode::Local, l.into());
+        assert!(local("auto").is_err() && local("AUTO").is_err() && local("").is_err() && local("sw").is_err());
+        assert_eq!(local("en").unwrap(), "en");
+        assert_eq!(local("zh-CN").unwrap(), "zh");
+        assert_eq!(local("ko").unwrap(), "ko");
+        assert_eq!(resolve_transcribe_language(TranscribeMode::Api, "auto".into()).unwrap(), "auto");
+        assert_eq!(resolve_transcribe_language(TranscribeMode::Api, "zh".into()).unwrap(), "zh");
     }
 
     #[test]

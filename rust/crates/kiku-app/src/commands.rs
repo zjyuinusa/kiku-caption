@@ -4,7 +4,7 @@ use crate::host::{self, StartOptions};
 use crate::state::AppState;
 use crate::views::{MeetingView, SegmentView, timeline_segments};
 use kiku_audio::devices::{capture_devices, default_output};
-use kiku_components::{ComponentKind, CpuFacts, EnvironmentFacts, InstallProgress, ModelCatalog, check_environment};
+use kiku_components::{ComponentKind, CpuFacts, EnvironmentFacts, InstallProgress, ModelCatalog, ModelCatalogEntry, check_environment};
 use kiku_config::{DictionaryProfile, UserSettings};
 use kiku_core::diagnostics::overall_status;
 use kiku_core::parse_id;
@@ -155,7 +155,7 @@ pub(crate) async fn environment(state: State<'_, AppState>) -> Res<EnvironmentVi
         sherpa_runtime_dir: state.runtime_dir(),
         model_directory: Some(state.model_directory.clone()),
         caption_mode: settings.caption_mode,
-        local_asr_model: state.local_model_id(&settings),
+        local_asr_model: state.probed_local_model_id(&settings),
         speaker_labels: settings.speaker_labels,
         speech_required: settings.enable_speech_recognition,
         has_output_device: default_output().is_some(),
@@ -181,13 +181,28 @@ pub(crate) fn model_status(state: State<AppState>) -> Vec<kiku_components::Model
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LocalModelChoices {
-    /// The model the user chose per local language (the offline one when never chosen).
+    /// The model the user chose per local language (the default one when never chosen).
     chosen: BTreeMap<String, String>,
-    /// The model live captions run now per language (the chosen one, or the other installed one).
+    /// The model live captions run now, for each available language (the chosen one, or another
+    /// installed one).
     active: BTreeMap<String, String>,
     /// This computer is strong enough to recommend the streaming models (never applied by itself).
     recommend_streaming: bool,
     cpu: CpuFacts,
+    /// Every supported caption language, in display order.
+    languages: Vec<LanguageModels>,
+}
+
+/// The local models of one caption language.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LanguageModels {
+    code: &'static str,
+    /// Every catalog model serving the language, preferred first.
+    model_ids: Vec<String>,
+    installed_ids: Vec<String>,
+    /// `None`: the language is not available.
+    active_id: Option<String>,
 }
 
 /// CPU facts do not change while the app runs.
@@ -201,38 +216,102 @@ pub(crate) fn local_model_choices(state: State<AppState>) -> LocalModelChoices {
     local_choices(&state.settings(), state.coordinator.catalog(), cpu_facts())
 }
 
-fn local_choices(settings: &UserSettings, catalog: &ModelCatalog, cpu: CpuFacts) -> LocalModelChoices {
-    let mut chosen = BTreeMap::new();
-    let mut active = BTreeMap::new();
-    for language in kiku_core::LOCAL_LANGUAGES {
-        chosen.insert(language.to_string(), ModelCatalog::chosen_local_model(language, settings.local_model_choice(language)).component_id);
-        let per_language = UserSettings { local_recognition_language: language.into(), ..settings.clone() };
-        active.insert(language.to_string(), crate::state::live_model(&per_language, catalog).component_id);
-    }
-    LocalModelChoices { chosen, active, recommend_streaming: cpu.recommends_streaming(), cpu }
+/// Answers whether a model is installed, looking at the disk once per model.
+fn installed_once(catalog: &ModelCatalog) -> impl Fn(&ModelCatalogEntry) -> bool + '_ {
+    let seen = std::cell::RefCell::new(BTreeMap::new());
+    move |e| *seen.borrow_mut().entry(e.component_id.clone()).or_insert_with(|| catalog.is_installed(e))
 }
 
-/// Makes `component_id` the local model of its language (from the environment page). Only a
-/// model of that language is accepted; the choice applies to the next meeting.
-#[tauri::command]
-pub(crate) fn select_local_model(state: State<AppState>, component_id: String) -> Res<LocalModelChoices> {
-    if !state.model_installed(component_id.trim()) {
-        return Err("请先下载这个模型，再选用。".into());
+fn local_choices(settings: &UserSettings, catalog: &ModelCatalog, cpu: CpuFacts) -> LocalModelChoices {
+    let installed = installed_once(catalog);
+    let mut chosen = BTreeMap::new();
+    let mut active = BTreeMap::new();
+    let mut languages = Vec::new();
+    for code in kiku_core::LOCAL_LANGUAGES {
+        let choice = settings.local_model_choice(code);
+        if let Some(model) = ModelCatalog::chosen_local_model(code, choice) {
+            chosen.insert(code.to_string(), model.component_id);
+        }
+        let active_id = ModelCatalog::resolve_local_model(code, choice, &installed).map(|e| e.component_id);
+        if let Some(id) = &active_id {
+            active.insert(code.to_string(), id.clone());
+        }
+        let models = ModelCatalog::local_models_for(code);
+        languages.push(LanguageModels {
+            code,
+            installed_ids: models.iter().filter(|e| installed(e)).map(|e| e.component_id.clone()).collect(),
+            model_ids: models.into_iter().map(|e| e.component_id).collect(),
+            active_id,
+        });
     }
+    LocalModelChoices { chosen, active, recommend_streaming: cpu.recommends_streaming(), cpu, languages }
+}
+
+/// Makes the installed model `component_id` the local model of `languages`, or of every language
+/// it serves. The choice applies to the next meeting.
+#[tauri::command]
+pub(crate) fn select_local_model(state: State<AppState>, component_id: String, languages: Option<Vec<String>>) -> Res<LocalModelChoices> {
     let mut settings = state.settings();
-    choose_local_model(&mut settings, &component_id)?;
+    choose_local_model(&mut settings, state.coordinator.catalog(), &component_id, languages.as_deref())?;
     tracing::info!(model = %component_id, "local model chosen");
     state.store_settings(settings)?;
     Ok(local_model_choices(state))
 }
 
-fn choose_local_model(settings: &mut UserSettings, component_id: &str) -> Res<()> {
+fn choose_local_model(settings: &mut UserSettings, catalog: &ModelCatalog, component_id: &str, languages: Option<&[String]>) -> Res<()> {
     let entry = ModelCatalog::find(component_id)
         .filter(|e| e.kind == ComponentKind::LocalAsrModel)
         .ok_or_else(|| format!("未知的本地识别模型：{component_id}"))?;
-    let language = entry.language.clone().ok_or_else(|| format!("{component_id} 没有识别语言。"))?;
-    settings.local_models.insert(language, entry.component_id);
+    if !catalog.is_installed(&entry) {
+        return Err("请先下载这个模型，再选用。".into());
+    }
+    let served = ModelCatalog::languages_of(&entry);
+    let wanted = match languages {
+        None => served,
+        Some(list) => list
+            .iter()
+            .map(|l| kiku_core::local_language(l).filter(|c| served.contains(c)).ok_or_else(|| format!("这个模型不支持 {l}。")))
+            .collect::<Res<Vec<_>>>()?,
+    };
+    if wanted.is_empty() {
+        return Err("请至少选择一种语言。".into());
+    }
+    for language in wanted {
+        settings.local_models.insert(language.to_string(), entry.component_id.clone());
+    }
     Ok(())
+}
+
+/// The model each language of `entry` runs before `entry` is installed.
+fn working_models(settings: &UserSettings, catalog: &ModelCatalog, entry: &ModelCatalogEntry) -> Vec<(&'static str, Option<String>)> {
+    let installed = installed_once(catalog);
+    ModelCatalog::languages_of(entry)
+        .into_iter()
+        .map(|l| (l, ModelCatalog::resolve_local_model(l, settings.local_model_choice(l), &installed).map(|e| e.component_id)))
+        .collect()
+}
+
+/// After `entry` was installed: languages that had no working model take it, and the others keep
+/// the model they had. A model running without a stored choice (older settings) counts as a
+/// working choice and is written down, so the new model cannot displace it. True when the
+/// settings changed.
+fn choose_after_install(settings: &mut UserSettings, catalog: &ModelCatalog, entry: &ModelCatalogEntry, before: &[(&'static str, Option<String>)]) -> bool {
+    let installed = installed_once(catalog);
+    if !installed(entry) {
+        return false;
+    }
+    let mut changed = false;
+    for (language, working) in before {
+        let stored = ModelCatalog::selected_local_model(language, settings.local_model_choice(language)).filter(|e| installed(e));
+        if stored.is_some() {
+            continue;
+        }
+        let kept = working.as_deref().and_then(|id| ModelCatalog::selected_local_model(language, Some(id))).filter(|e| installed(e));
+        let id = kept.map_or_else(|| entry.component_id.clone(), |e| e.component_id);
+        settings.local_models.insert(language.to_string(), id);
+        changed = true;
+    }
+    changed
 }
 
 #[tauri::command]
@@ -254,48 +333,57 @@ pub(crate) async fn download_model(
             serde_json::json!({ "which": which2, "progress": p }),
         );
     };
+    let entry = ModelCatalog::find(&which);
+    let before = entry.as_ref().map(|e| working_models(&state.settings(), state.coordinator.catalog(), e)).unwrap_or_default();
     state
         .coordinator
         .install_by_id(&which, &progress, &cancel)
         .await
-        .map_err(|e| format!("{}: {e}", e.code()))
+        .map_err(|e| format!("{}: {e}", e.code()))?;
+    if let Some(entry) = entry.filter(|e| e.kind == ComponentKind::LocalAsrModel) {
+        let mut settings = state.settings();
+        if choose_after_install(&mut settings, state.coordinator.catalog(), &entry, &before) {
+            // The model is installed either way; without the stored choice it still runs.
+            if let Err(e) = state.store_settings(settings) {
+                tracing::warn!(error = %e, "the installed model was not chosen");
+            }
+        }
+        state.schedule_prewarm();
+    }
+    Ok(())
 }
 
 /// Deletes a downloaded model from the model market. Refused for the VAD (every caption mode
-/// needs it), for the model a language currently uses, for the local translation model while it
-/// is the translation engine, and while a meeting runs.
+/// needs it), for the local translation model while it is the translation engine, while a
+/// meeting runs and while a session uses the model. The settings stay as they are: languages of
+/// a removed caption model fall back to another installed one or become unavailable.
 #[tauri::command]
 pub(crate) fn uninstall_model(state: State<AppState>, component_id: String) -> Res<()> {
     let id = component_id.trim();
     let entry = ModelCatalog::find(id).ok_or_else(|| format!("未知的模型：{id}"))?;
     let settings = state.settings();
-    uninstall_allowed(&settings, &entry, host::live_session_id(&state).is_some())?;
+    let meeting = state.machine.is_busy() || host::live_session_id(&state).is_some();
+    uninstall_allowed(&settings, &entry, meeting, state.model_in_use(&entry.component_id))?;
     if entry.kind == ComponentKind::TranslationModel {
         state.local_mt.unload();
     }
-    state.coordinator.uninstall(&entry).map_err(|e| format!("{}: {e}", e.code()))?;
+    let removed = state.coordinator.uninstall(&entry).map_err(|e| format!("{}: {e}", e.code()));
+    state.models_changed();
+    removed?;
     tracing::info!(model = %id, "model uninstalled");
     Ok(())
 }
 
-fn uninstall_allowed(settings: &UserSettings, entry: &kiku_components::ModelCatalogEntry, meeting_live: bool) -> Res<()> {
+fn uninstall_allowed(settings: &UserSettings, entry: &ModelCatalogEntry, meeting_live: bool, in_use: bool) -> Res<()> {
     if meeting_live {
         return Err("会议进行中，结束后再卸载模型。".into());
     }
     match entry.kind {
         ComponentKind::VadModel => Err("语音切分模型（VAD）是必需组件，不能卸载。".into()),
-        ComponentKind::LocalAsrModel => {
-            let language = entry.language.as_deref().unwrap_or_default();
-            let chosen = ModelCatalog::chosen_local_model(language, settings.local_model_choice(language));
-            if chosen.component_id == entry.component_id {
-                Err("这是该语言当前选用的模型，请先选用其他模型再卸载。".into())
-            } else {
-                Ok(())
-            }
-        }
         ComponentKind::TranslationModel if settings.uses_local_translation() => {
             Err("翻译引擎正在使用本地模型，请先切换到云端 API 再卸载。".into())
         }
+        _ if in_use => Err("这个模型正在使用中，识别结束后再卸载。".into()),
         _ => Ok(()),
     }
 }
@@ -777,47 +865,190 @@ mod tests {
         assert_eq!(merged.local_model_choice("ja"), Some(kiku_components::NEMOTRON_JA), "the model choice is owned by select_local_model");
     }
 
+    const WEAK: CpuFacts = CpuFacts { physical_cores: 4, logical_cores: 8, vnni: false };
+
+    struct Disk(tempfile::TempDir, ModelCatalog);
+
+    impl Disk {
+        fn new() -> Self {
+            let dir = tempfile::tempdir().unwrap();
+            let catalog = ModelCatalog::new(Some(dir.path().to_path_buf()));
+            Self(dir, catalog)
+        }
+
+        fn put(&self, id: &str) {
+            let entry = ModelCatalog::find(id).unwrap();
+            let folder = self.0.path().join(&entry.install_dir);
+            std::fs::create_dir_all(&folder).unwrap();
+            for f in &entry.files {
+                std::fs::write(folder.join(&f.name), b"x").unwrap();
+            }
+        }
+
+        fn remove(&self, id: &str) {
+            std::fs::remove_dir_all(self.0.path().join(ModelCatalog::find(id).unwrap().install_dir)).unwrap();
+        }
+
+        /// What `download_model` does around the download.
+        fn download(&self, s: &mut UserSettings, id: &str) -> bool {
+            let entry = ModelCatalog::find(id).unwrap();
+            let before = working_models(s, &self.1, &entry);
+            self.put(id);
+            choose_after_install(s, &self.1, &entry, &before)
+        }
+
+        fn view(&self, s: &UserSettings) -> LocalModelChoices {
+            local_choices(s, &self.1, WEAK)
+        }
+    }
+
+    fn row<'a>(view: &'a LocalModelChoices, code: &str) -> &'a LanguageModels {
+        view.languages.iter().find(|l| l.code == code).unwrap()
+    }
+
+    fn langs(list: &[&str]) -> Vec<String> {
+        list.iter().map(|l| l.to_string()).collect()
+    }
+
     #[test]
     fn uninstall_rules_protect_what_is_in_use() {
-        use kiku_components::{M2M100_418M, NEMOTRON_JA, PARAKEET_JA, SILERO_VAD, SPEAKER_CAMPPLUS};
+        use kiku_components::{M2M100_418M, PARAKEET_JA, SILERO_VAD, SPEAKER_CAMPPLUS};
         let entry = |id: &str| ModelCatalog::find(id).unwrap();
         let mut s = UserSettings::default();
-        assert!(uninstall_allowed(&s, &entry(SILERO_VAD), false).is_err(), "the VAD is required");
-        assert!(uninstall_allowed(&s, &entry(PARAKEET_JA), false).is_err(), "the default Japanese model is in use");
-        assert!(uninstall_allowed(&s, &entry(NEMOTRON_JA), false).is_ok());
-        assert!(uninstall_allowed(&s, &entry(SPEAKER_CAMPPLUS), false).is_ok());
-        assert!(uninstall_allowed(&s, &entry(NEMOTRON_JA), true).is_err(), "never during a meeting");
-        choose_local_model(&mut s, NEMOTRON_JA).unwrap();
-        assert!(uninstall_allowed(&s, &entry(PARAKEET_JA), false).is_ok());
-        assert!(uninstall_allowed(&s, &entry(NEMOTRON_JA), false).is_err());
-        assert!(uninstall_allowed(&s, &entry(M2M100_418M), false).is_ok());
+        assert!(uninstall_allowed(&s, &entry(SILERO_VAD), false, false).is_err(), "the VAD is required");
+        assert!(uninstall_allowed(&s, &entry(SPEAKER_CAMPPLUS), false, false).is_ok());
+        s.local_models.insert("ja".into(), PARAKEET_JA.into());
+        for model in ModelCatalog::entries_of(ComponentKind::LocalAsrModel) {
+            let id = &model.component_id;
+            assert!(uninstall_allowed(&s, &model, false, false).is_ok(), "{id}: even the chosen model");
+            assert!(uninstall_allowed(&s, &model, true, false).is_err(), "{id}: never during a meeting");
+            assert!(uninstall_allowed(&s, &model, false, true).is_err(), "{id}: never while a session uses it");
+        }
+        assert!(uninstall_allowed(&s, &entry(M2M100_418M), false, false).is_ok());
         s.translation_engine = "Local".into();
-        assert!(uninstall_allowed(&s, &entry(M2M100_418M), false).is_err(), "local translation uses it");
+        assert!(uninstall_allowed(&s, &entry(M2M100_418M), false, false).is_err(), "local translation uses it");
     }
 
     #[test]
     fn a_choice_is_stored_under_its_models_language_and_the_streaming_models_are_only_recommended() {
         use kiku_components::{NEMOTRON_EN, PARAKEET_EN, PARAKEET_JA, XASR_ZH, XASR_ZH_STREAMING};
+        let disk = Disk::new();
         let mut s = UserSettings::default();
-        choose_local_model(&mut s, XASR_ZH_STREAMING).unwrap();
-        choose_local_model(&mut s, " nemotron-speech-streaming-en-0.6b-560ms ").unwrap();
+        assert!(choose_local_model(&mut s, &disk.1, NEMOTRON_EN, None).is_err(), "not installed");
+        disk.put(XASR_ZH_STREAMING);
+        disk.put(NEMOTRON_EN);
+        choose_local_model(&mut s, &disk.1, XASR_ZH_STREAMING, Some(&langs(&["zh"]))).unwrap();
+        choose_local_model(&mut s, &disk.1, " nemotron-speech-streaming-en-0.6b-560ms ", None).unwrap();
         assert_eq!(s.local_model_choice("zh"), Some(XASR_ZH_STREAMING));
         assert_eq!(s.local_model_choice("en"), Some(NEMOTRON_EN));
-        assert!(choose_local_model(&mut s, "silero-vad").is_err());
-        assert!(choose_local_model(&mut s, "whisper").is_err());
+        assert!(choose_local_model(&mut s, &disk.1, "silero-vad", None).is_err());
+        assert!(choose_local_model(&mut s, &disk.1, "whisper", None).is_err());
 
-        let dir = tempfile::tempdir().unwrap();
-        let catalog = ModelCatalog::new(Some(dir.path().to_path_buf()));
-        let weak = CpuFacts { physical_cores: 4, logical_cores: 8, vnni: false };
-        let view = local_choices(&s, &catalog, weak);
+        let empty = Disk::new();
+        let view = empty.view(&s);
         assert_eq!(view.chosen["ja"], PARAKEET_JA, "never chosen: the offline default");
         assert_eq!((view.chosen["en"].as_str(), view.chosen["zh"].as_str()), (NEMOTRON_EN, XASR_ZH_STREAMING));
         assert!(!view.recommend_streaming);
-        // Nothing installed: what runs is the choice (and preflight reports it missing).
-        assert_eq!(view.active["en"], NEMOTRON_EN);
+        assert!(view.active.is_empty(), "nothing installed: no language is available");
         let strong = CpuFacts { physical_cores: 8, logical_cores: 16, vnni: true };
-        let view = local_choices(&UserSettings::default(), &catalog, strong);
+        let view = local_choices(&UserSettings::default(), &empty.1, strong);
         assert!(view.recommend_streaming);
         assert_eq!((view.chosen["en"].as_str(), view.chosen["zh"].as_str()), (PARAKEET_EN, XASR_ZH), "a recommendation never switches the model");
+    }
+
+    #[test]
+    fn choices_list_every_language_and_only_installed_ones_are_active() {
+        use kiku_components::{PARAKEET_JA, SENSEVOICE_SMALL, WHISPER_SMALL, WHISPER_TURBO};
+        let disk = Disk::new();
+        disk.put(SENSEVOICE_SMALL);
+        disk.put(PARAKEET_JA);
+        let view = disk.view(&UserSettings::default());
+        assert_eq!(view.languages.iter().map(|l| l.code).collect::<Vec<_>>(), kiku_core::LOCAL_LANGUAGES);
+        assert_eq!(view.active.keys().map(String::as_str).collect::<Vec<_>>(), ["en", "ja", "ko", "yue", "zh"]);
+        assert_eq!(row(&view, "ja").installed_ids, [PARAKEET_JA, SENSEVOICE_SMALL]);
+        assert_eq!(row(&view, "ja").active_id.as_deref(), Some(PARAKEET_JA));
+        assert!(row(&view, "yue").model_ids.iter().any(|i| i == WHISPER_TURBO));
+        assert!(!row(&view, "yue").model_ids.iter().any(|i| i == WHISPER_SMALL));
+        let json = serde_json::to_value(&view).unwrap();
+        for key in ["chosen", "active", "recommendStreaming", "cpu", "languages"] {
+            assert!(json.get(key).is_some(), "{key}");
+        }
+        let th = &json["languages"][15];
+        assert_eq!(th["code"], "th");
+        assert!(th["modelIds"].as_array().unwrap().len() > 1);
+        assert_eq!(th["installedIds"], serde_json::json!([]));
+        assert!(th.get("activeId").unwrap().is_null());
+    }
+
+    #[test]
+    fn a_multilingual_model_is_chosen_for_some_or_all_of_its_languages() {
+        use kiku_components::SENSEVOICE_SMALL;
+        let disk = Disk::new();
+        disk.put(SENSEVOICE_SMALL);
+        let mut s = UserSettings::default();
+        assert!(choose_local_model(&mut s, &disk.1, SENSEVOICE_SMALL, Some(&langs(&["ko", "fr"]))).is_err());
+        assert!(choose_local_model(&mut s, &disk.1, SENSEVOICE_SMALL, Some(&langs(&["auto"]))).is_err());
+        assert!(choose_local_model(&mut s, &disk.1, SENSEVOICE_SMALL, Some(&[])).is_err());
+        assert!(s.local_models.is_empty(), "a refused request changes nothing");
+        choose_local_model(&mut s, &disk.1, SENSEVOICE_SMALL, Some(&langs(&["ko", "zh-CN"]))).unwrap();
+        assert_eq!(s.local_models.keys().map(String::as_str).collect::<Vec<_>>(), ["ko", "zh"]);
+        choose_local_model(&mut s, &disk.1, SENSEVOICE_SMALL, None).unwrap();
+        assert_eq!(s.local_models.keys().map(String::as_str).collect::<Vec<_>>(), ["en", "ja", "ko", "yue", "zh"]);
+    }
+
+    #[test]
+    fn every_model_family_can_be_selected() {
+        let disk = Disk::new();
+        for model in ModelCatalog::entries_of(ComponentKind::LocalAsrModel) {
+            disk.put(&model.component_id);
+            let mut s = UserSettings::default();
+            choose_local_model(&mut s, &disk.1, &model.component_id, None).unwrap();
+            let view = disk.view(&s);
+            for language in &model.languages {
+                assert_eq!(view.active[language], model.component_id, "{language}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_install_fills_languages_without_a_working_choice_and_keeps_the_rest() {
+        use kiku_components::{NEMOTRON_JA, PARAKEET_JA, SENSEVOICE_SMALL, TINYASR_EN, WHISPER_SMALL, WHISPER_TINY};
+        let disk = Disk::new();
+        let mut s = UserSettings::default();
+        disk.put(PARAKEET_JA); // in use without a stored choice, as in older settings
+        disk.put(TINYASR_EN);
+        s.local_models.insert("en".into(), TINYASR_EN.into());
+        s.local_models.insert("zh".into(), kiku_components::XASR_ZH.into()); // chosen but missing
+        assert!(disk.download(&mut s, SENSEVOICE_SMALL));
+        assert_eq!(s.local_model_choice("ja"), Some(PARAKEET_JA));
+        assert_eq!(s.local_model_choice("en"), Some(TINYASR_EN));
+        for l in ["zh", "ko", "yue"] {
+            assert_eq!(s.local_model_choice(l), Some(SENSEVOICE_SMALL), "{l}");
+        }
+        assert!(!disk.download(&mut s, SENSEVOICE_SMALL), "updating an installed model changes nothing");
+        // A model that would rank first does not displace a working one.
+        disk.put(WHISPER_TINY);
+        assert!(disk.download(&mut s, WHISPER_SMALL));
+        assert_eq!(s.local_model_choice("th"), Some(WHISPER_TINY));
+        assert_eq!(s.local_model_choice("ko"), Some(SENSEVOICE_SMALL));
+        assert!(!disk.download(&mut s, NEMOTRON_JA));
+        assert!(!disk.download(&mut s, kiku_components::SILERO_VAD));
+    }
+
+    #[test]
+    fn removing_the_active_model_falls_back_and_never_switches_to_the_api() {
+        use kiku_components::SENSEVOICE_SMALL;
+        let disk = Disk::new();
+        let mut s = UserSettings { caption_mode: kiku_core::CaptionMode::LocalCtc, local_recognition_language: "ko".into(), ..UserSettings::default() };
+        disk.download(&mut s, "tinyasr-ko");
+        disk.download(&mut s, SENSEVOICE_SMALL);
+        assert_eq!(disk.view(&s).active["ko"], "tinyasr-ko");
+        disk.remove("tinyasr-ko");
+        assert_eq!(disk.view(&s).active["ko"], SENSEVOICE_SMALL);
+        disk.remove(SENSEVOICE_SMALL);
+        let view = disk.view(&s);
+        assert!(view.active.is_empty() && row(&view, "ko").active_id.is_none());
+        assert!(crate::state::require_live_model(&s, &disk.1).is_err());
+        assert_eq!((s.caption_mode, s.local_recognition_language.as_str()), (kiku_core::CaptionMode::LocalCtc, "ko"));
     }
 }

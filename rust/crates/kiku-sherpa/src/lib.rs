@@ -4,7 +4,7 @@
 //! * [`SherpaRuntime`] — the loaded library, version-pinned to [`SHERPA_ONNX_VERSION`]; share the `Arc`.
 //! * [`CtcRecognizer`] — offline NeMo CTC recognition, greedy (`kiku-ctc` adds hotwords), `Send + Sync`.
 //! * [`OfflineRecognizer`] — NeMo / Zipformer transducers with optional per-stream hotwords,
-//!   `Send + Sync`.
+//!   and greedy Whisper and SenseVoice, `Send + Sync`.
 //! * [`OnlineRecognizer`] — streaming transducers (Nemotron 3.5 ASR streaming); one
 //!   [`OnlineStream`] per utterance, `Send`.
 //! * [`SileroVad`] — streaming VAD (`kiku_speech::VoiceActivityDetector`), `Send`, one per stream.
@@ -25,18 +25,21 @@ mod online;
 mod runtime;
 mod speaker;
 mod vad;
+mod whisper;
 
 pub use ctc::{CtcModelConfig, CtcRecognizer};
 pub use error::SherpaError;
 pub use hotwords::{EncodedHotwords, HotwordEncoder};
 pub use local::{
     ENGLISH_HOTWORD_SCORE, LocalDecoder, LocalModelSpec, LocalRecognizer, build_local_recognizer, offline_model, online_model,
+    recognizer_language,
 };
 pub use offline::{DEFAULT_HOTWORD_SCORE, OfflineModel, OfflineModelConfig, OfflineRecognizer};
 pub use online::{HotwordSpelling, LEAD_PADDING_SECONDS, OnlineModelConfig, OnlineRecognizer, OnlineStream, TAIL_PADDING_SECONDS};
 pub use runtime::{LIBRARY_FILE_NAME, SherpaRuntime};
 pub use speaker::{SpeakerEmbedder, SpeakerEmbedderConfig, cosine_similarity};
 pub use vad::{SileroVad, VAD_WINDOW_SIZE, VadConfig};
+pub use whisper::{WHISPER_MAX_SECONDS, clean_whisper_text, split_for_whisper};
 
 /// The exact sherpa-onnx release the FFI declarations were copied from. Any other library is
 /// refused at load time (struct layouts change between releases).

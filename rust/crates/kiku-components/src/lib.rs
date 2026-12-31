@@ -18,6 +18,7 @@ pub use catalog::{
     model_directory, ComponentArchive, ComponentFile, ComponentKind, GzipDecompression, LocalModelType, ModelCatalog, ModelCatalogEntry, M2M100_418M,
     NEMOTRON_EN, NEMOTRON_JA, PARAKEET_EN, PARAKEET_JA, SILERO_VAD, SPEAKER_CAMPPLUS, TINYASR_EN, TINYASR_JA, TINYASR_ZH, XASR_ZH, XASR_ZH_STREAMING,
 };
+pub use catalog::{SENSEVOICE_SMALL, WHISPER_BASE, WHISPER_MEDIUM, WHISPER_SMALL, WHISPER_TINY, WHISPER_TURBO};
 pub use cpu::{CpuFacts, STRONG_CPU_CORES, VNNI_CPU_CORES};
 pub use coordinator::{InstallError, ModelDownloadCoordinator, ModelDownloadOptions, ModelInstallStatus, VerificationLevel};
 pub use download::{DownloadError, DownloadResult, DownloadSpec, SecureDownloader};

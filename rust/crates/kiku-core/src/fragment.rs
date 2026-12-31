@@ -4,11 +4,12 @@
 //! syllable leaves a line of its own: 思いま / す。 Such a line is joined to the previous one when it
 //! arrives. Nothing waits for it: the previous line was shown at once, and only grows.
 //!
-//! A line is a fragment when it weighs at most [`MAX_CHARS`] characters (kana and Latin letters
-//! count half: めちゃくちゃ is 3, a kanji or hanzi 1), starts where the
+//! A line is a fragment when it weighs at most [`MAX_CHARS`] characters (kana and the letters of
+//! alphabetic scripts count half: めちゃくちゃ is 3, a kanji or hanzi 1), starts where the
 //! previous line ended (a cut, not a pause: at most [`MAX_GAP`]) and the previous line does not
 //! end a sentence. Speakers are not compared: a clip that short gets no reliable voiceprint.
 
+use crate::lang::{is_combining_mark, is_narrow_letter, is_spaced_word_char};
 use std::time::Duration;
 
 /// What a fragment may weigh, in characters (see [`weight`]).
@@ -27,20 +28,23 @@ pub fn join_fragment(prev_text: &str, prev_end: Duration, text: &str, start: Dur
     if start.saturating_sub(prev_end) > MAX_GAP {
         return None;
     }
-    if prev.ends_with(['。', '！', '？', '.', '!', '?', '…']) {
+    if prev.ends_with(['。', '！', '？', '.', '!', '?', '…', '؟', '۔', '।', '॥']) {
         return None;
     }
-    let latin = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric());
-    let space = latin(prev.chars().last()) && latin(text.chars().next());
+    // After a comma of a spaced script (`so,` + `yes`) the space is needed too.
+    let left = prev.trim_end_matches([',', ';', ':', '،', '؛']);
+    let space = left.ends_with(is_spaced_word_char) && text.starts_with(|c| is_spaced_word_char(c) || matches!(c, '¿' | '¡'));
     Some(if space { format!("{prev} {text}") } else { format!("{prev}{text}") })
 }
 
-/// Letters and digits, with kana and Latin letters at half: they carry about half a kanji each.
+/// Letters and digits, with kana and alphabetic letters at half: they carry about half a kanji
+/// each. Combining marks belong to their letter.
 fn weight(text: &str) -> f32 {
     text.chars()
-        .filter(|c| c.is_alphanumeric())
+        .filter(|c| c.is_alphanumeric() && !is_combining_mark(*c))
         .map(|c| match c {
-            '\u{3040}'..='\u{30FF}' | 'A'..='Z' | 'a'..='z' => 0.5,
+            '\u{3040}'..='\u{30FF}' => 0.5,
+            c if is_narrow_letter(c) => 0.5,
             _ => 1.0,
         })
         .sum()
@@ -75,5 +79,21 @@ mod tests {
         // Punctuation only, or nothing before it.
         assert_eq!(join_fragment("と思いま", s(9.0), "。", s(9.0)), None);
         assert_eq!(join_fragment("", s(9.0), "す。", s(9.0)), None);
+    }
+
+    #[test]
+    fn every_script_joins_its_own_way() {
+        let join = |a: &str, b: &str| join_fragment(a, s(5.0), b, s(5.0));
+        assert_eq!(join("nous avons été", "élus.").as_deref(), Some("nous avons été élus."));
+        assert_eq!(join("мы должны", "идти").as_deref(), Some("мы должны идти"));
+        assert_eq!(join("نحن سوف", "نذهب").as_deref(), Some("نحن سوف نذهب"));
+        assert_eq!(join("हम कल", "जाएंगे").as_deref(), Some("हम कल जाएंगे"));
+        assert_eq!(join("우리는 내일", "가요.").as_deref(), Some("우리는 내일 가요."));
+        assert_eq!(join("เราจะไป", "กัน").as_deref(), Some("เราจะไปกัน"));
+        assert_eq!(join("我哋聽日", "再講。").as_deref(), Some("我哋聽日再講。"));
+        assert_eq!(join("well,", "yes").as_deref(), Some("well, yes"));
+        assert_eq!(join("هل نذهب؟", "نعم"), None);
+        assert_eq!(join("हम चलेंगे।", "हाँ"), None);
+        assert_eq!(join("мы", "обязательно пойдём"), None);
     }
 }

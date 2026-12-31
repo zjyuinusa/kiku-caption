@@ -507,8 +507,7 @@ fn build_report(
     let gap_stats = stats(&gaps_ms);
     let wall_seconds = feed.started.elapsed().as_secs_f64();
     let tail_seconds = (wall_seconds - audio_seconds).max(0.0);
-    let separator = if job.language == "en" { " " } else { "" };
-    let hypothesis = finals.iter().map(|fin| fin.text.as_str()).collect::<Vec<_>>().join(separator);
+    let hypothesis = finals.iter().fold(String::new(), |all, fin| kiku_core::lang::join_text(&job.language, &all, &fin.text));
     let score = job.reference.as_ref().and_then(|reference| score_hypothesis(reference, &hypothesis));
     let logical_cpus = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(0);
     let samples = finals

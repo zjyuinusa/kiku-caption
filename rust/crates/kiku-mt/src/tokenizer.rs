@@ -61,13 +61,13 @@ impl M2mTokenizer {
     }
 }
 
+/// M2M100 knows every caption language under the same code, except Cantonese.
 pub fn language_token(lang: &str) -> Result<String, MtError> {
-    let tag = kiku_core::language_tag(lang);
-    let code = match tag.as_str() {
-        "ja" | "zh" | "en" => tag,
+    let code = match kiku_core::local_language(lang) {
         // M2M100 has no Cantonese; treat it as Chinese so a yue caption can still be rewritten.
-        "yue" => "zh".into(),
-        _ => return Err(MtError::Language(lang.to_string())),
+        Some("yue") => "zh",
+        Some(code) => code,
+        None => return Err(MtError::Language(lang.to_string())),
     };
     Ok(format!("__{code}__"))
 }
@@ -116,7 +116,11 @@ mod tests {
         assert_eq!(language_token("zh").unwrap(), "__zh__");
         assert_eq!(language_token("en").unwrap(), "__en__");
         assert_eq!(language_token("yue").unwrap(), "__zh__");
-        assert!(language_token("ko").is_err());
+        for code in kiku_core::LOCAL_LANGUAGES.into_iter().filter(|c| *c != "yue") {
+            assert_eq!(language_token(code).unwrap(), format!("__{code}__"));
+        }
+        assert!(language_token("sw").is_err());
+        assert!(language_token("auto").is_err());
     }
 
     #[test]

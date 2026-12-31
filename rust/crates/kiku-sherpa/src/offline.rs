@@ -5,7 +5,8 @@ use crate::{FEATURE_DIM, SAMPLE_RATE, SherpaError, SherpaRuntime};
 use kiku_speech::{OfflineTranscriber, SpeechError};
 use std::ffi::{CString, c_char};
 use std::path::PathBuf;
-use std::sync::{Arc, RwLock};
+use crate::whisper;
+use std::sync::{Arc, Mutex, RwLock};
 
 /// Fbank dimension of the NeMo Parakeet TDT models (sherpa-onnx also reads it from the model).
 const NEMO_TRANSDUCER_FEATURE_DIM: i32 = 128;
@@ -19,6 +20,10 @@ pub enum OfflineModel {
     NemoTransducer { encoder: PathBuf, decoder: PathBuf, joiner: PathBuf },
     /// icefall / k2 transducer, e.g. a Zipformer (`transducer`).
     Transducer { encoder: PathBuf, decoder: PathBuf, joiner: PathBuf },
+    /// OpenAI Whisper, transcribing `language` (a Whisper code). Greedy only.
+    Whisper { encoder: PathBuf, decoder: PathBuf, language: String },
+    /// SenseVoice with inverse text normalization. Greedy only.
+    SenseVoice { model: PathBuf, language: String },
 }
 
 impl OfflineModel {
@@ -26,14 +31,21 @@ impl OfflineModel {
         match self {
             Self::NemoTransducer { .. } => "NeMo transducer",
             Self::Transducer { .. } => "transducer",
+            Self::Whisper { .. } => "Whisper",
+            Self::SenseVoice { .. } => "SenseVoice",
         }
     }
 
     /// The file a load failure is reported against.
     fn main_file(&self) -> &PathBuf {
         match self {
-            Self::NemoTransducer { encoder, .. } | Self::Transducer { encoder, .. } => encoder,
+            Self::NemoTransducer { encoder, .. } | Self::Transducer { encoder, .. } | Self::Whisper { encoder, .. } => encoder,
+            Self::SenseVoice { model, .. } => model,
         }
+    }
+
+    fn is_transducer(&self) -> bool {
+        matches!(self, Self::NemoTransducer { .. } | Self::Transducer { .. })
     }
 }
 
@@ -57,8 +69,9 @@ impl OfflineModelConfig {
         Self { model, tokens, num_threads, hotwords: false, hotword_score: DEFAULT_HOTWORD_SCORE, bpe_vocab: None }
     }
 
+    /// Whisper and SenseVoice end the process on anything but greedy search.
     fn beam(&self) -> bool {
-        self.hotwords
+        self.hotwords && self.model.is_transducer()
     }
 }
 
@@ -76,6 +89,13 @@ pub struct OfflineRecognizer {
     /// sherpa-onnx encodes the hotwords with the model's `bpe.vocab`.
     plain_hotwords: bool,
     hotwords: RwLock<Option<CString>>,
+    whisper: Option<WhisperDecoding>,
+}
+
+/// Whisper rewrites its decoder config on every call, so calls take turns.
+struct WhisperDecoding {
+    language: String,
+    turn: Mutex<()>,
 }
 
 // SAFETY: see the type docs; the handle is only freed in `Drop`, which needs `&mut self`.
@@ -90,16 +110,42 @@ struct Strings {
     model_type: CString,
     decoding_method: CString,
     bpe_vocab: Option<CString>,
+    language: CString,
 }
 
 impl Strings {
     fn new(cfg: &OfflineModelConfig) -> Result<Self, SherpaError> {
+        let language = |code: &str, known: &[&str]| -> Result<CString, SherpaError> {
+            if !known.contains(&code) {
+                return Err(SherpaError::InvalidInput(format!("{} does not know language {code:?}", cfg.model.kind())));
+            }
+            Ok(CString::new(code).expect("no NUL"))
+        };
+        let mut lang = CString::default();
         let (files, model_type) = match &cfg.model {
             OfflineModel::NemoTransducer { encoder, decoder, joiner } => {
                 (vec![model_path(encoder)?, model_path(decoder)?, model_path(joiner)?], "nemo_transducer")
             }
             OfflineModel::Transducer { encoder, decoder, joiner } => {
                 (vec![model_path(encoder)?, model_path(decoder)?, model_path(joiner)?], "transducer")
+            }
+            OfflineModel::Whisper { encoder, decoder, language: code } => {
+                lang = language(code, &kiku_core::LOCAL_LANGUAGES)?;
+                let files = vec![model_path(encoder)?, model_path(decoder)?];
+                // A configured code the model lacks ends the process at the first decode.
+                let declared = whisper::declared_languages(encoder);
+                let missing = match &declared {
+                    Some(list) => !list.contains(code),
+                    None => code == "yue",
+                };
+                if missing {
+                    return Err(SherpaError::InvalidInput(format!("this Whisper model does not know language {code:?}")));
+                }
+                (files, "")
+            }
+            OfflineModel::SenseVoice { model, language: code } => {
+                lang = language(code, &crate::local::SENSEVOICE_LANGUAGES)?;
+                (vec![model_path(model)?], "")
             }
         };
         Ok(Self {
@@ -112,6 +158,7 @@ impl Strings {
                 Some(path) if cfg.beam() => Some(model_path(path)?),
                 _ => None,
             },
+            language: lang,
         })
     }
 }
@@ -131,6 +178,18 @@ fn recognizer_config(strings: &Strings, cfg: &OfflineModelConfig) -> OfflineReco
             if matches!(cfg.model, OfflineModel::NemoTransducer { .. }) {
                 c.feat_config.feature_dim = NEMO_TRANSDUCER_FEATURE_DIM;
             }
+        }
+        OfflineModel::Whisper { .. } => {
+            m.whisper.encoder = f(0);
+            m.whisper.decoder = f(1);
+            m.whisper.language = strings.language.as_ptr();
+            m.whisper.task = c"transcribe".as_ptr();
+            m.whisper.tail_paddings = whisper::TAIL_PADDINGS;
+        }
+        OfflineModel::SenseVoice { .. } => {
+            m.sense_voice.model = f(0);
+            m.sense_voice.language = strings.language.as_ptr();
+            m.sense_voice.use_itn = 1;
         }
     }
     m.tokens = strings.tokens.as_ptr();
@@ -160,7 +219,11 @@ impl OfflineRecognizer {
         if handle.is_null() {
             return Err(SherpaError::ModelLoadFailed { kind: cfg.model.kind(), path: cfg.model.main_file().clone() });
         }
-        Ok(Self { rt: rt.clone(), handle, encoder, plain_hotwords: strings.bpe_vocab.is_some(), hotwords: RwLock::new(None) })
+        let whisper = match &cfg.model {
+            OfflineModel::Whisper { language, .. } => Some(WhisperDecoding { language: language.clone(), turn: Mutex::new(()) }),
+            _ => None,
+        };
+        Ok(Self { rt: rt.clone(), handle, encoder, plain_hotwords: strings.bpe_vocab.is_some(), hotwords: RwLock::new(None), whisper })
     }
 
     /// True when this recognizer was created for hotword decoding.
@@ -186,6 +249,29 @@ impl OfflineRecognizer {
         if samples.is_empty() {
             return Ok(String::new());
         }
+        let Some(w) = &self.whisper else {
+            return self.decode(samples, &[]).map(|(text, _)| text);
+        };
+        let _turn = w.turn.lock().unwrap_or_else(|e| e.into_inner());
+        let mut out = String::new();
+        for part in whisper::split_for_whisper(samples) {
+            let piece = &samples[part];
+            if whisper::is_silent(piece) {
+                continue;
+            }
+            let budget = CString::new(whisper::tokens_per_second(piece.len()).to_string()).expect("digits");
+            let (text, tokens) = self.decode(piece, &[(c"max_tokens_per_second", &budget), (c"max_context_tokens", c"-1")])?;
+            let clean = whisper::clean_whisper_text(&text, tokens + 1 >= whisper::token_limit(piece.len()));
+            if clean.is_empty() && !text.is_empty() {
+                tracing::debug!("dropped a Whisper result without speech");
+            }
+            out = kiku_core::lang::join_text(&w.language, &out, &clean);
+        }
+        Ok(out)
+    }
+
+    /// Text and token count of one buffer.
+    fn decode(&self, samples: &[f32], options: &[(&std::ffi::CStr, &std::ffi::CStr)]) -> Result<(String, i32), SherpaError> {
         let n = sample_count(samples.len())?;
         let api = &self.rt.api;
         let stream = {
@@ -201,6 +287,9 @@ impl OfflineRecognizer {
         }
         let _stream_guard = Guard(|| unsafe { (api.destroy_offline_stream)(stream) });
         unsafe {
+            for (key, value) in options {
+                (api.offline_stream_set_option)(stream, key.as_ptr(), value.as_ptr());
+            }
             (api.accept_waveform_offline)(stream, SAMPLE_RATE as i32, samples.as_ptr(), n);
             (api.decode_offline_stream)(self.handle, stream);
         }
@@ -210,7 +299,7 @@ impl OfflineRecognizer {
         }
         let _result_guard = Guard(|| unsafe { (api.destroy_offline_recognizer_result)(result) });
         let text: *const c_char = unsafe { (*result).text };
-        Ok(tidy_spaces(unsafe { c_string(text) }.trim()))
+        Ok((tidy_spaces(unsafe { c_string(text) }.trim()), unsafe { (*result).count }))
     }
 }
 
@@ -253,6 +342,10 @@ impl OfflineTranscriber for OfflineRecognizer {
 
     fn set_hotwords(&self, hotwords: &[String]) {
         OfflineRecognizer::set_hotwords(self, hotwords);
+    }
+
+    fn paces_partials(&self) -> bool {
+        self.whisper.is_some()
     }
 }
 
@@ -323,6 +416,50 @@ mod tests {
         assert!(s(c.model_config.bpe_vocab).ends_with("bpe.vocab"));
         cfg.bpe_vocab = Some(dir.path().join("missing.vocab"));
         assert_eq!(Strings::new(&cfg).err().unwrap().code(), "model_not_found");
+    }
+
+    #[test]
+    fn whisper_transcribes_the_given_language_greedily() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = OfflineModel::Whisper { encoder: file(&dir, "e.onnx"), decoder: file(&dir, "d.onnx"), language: "ja".into() };
+        let mut cfg = OfflineModelConfig::new(model, file(&dir, "tokens.txt"), 4);
+        cfg.hotwords = true;
+        cfg.bpe_vocab = Some(file(&dir, "bpe.vocab"));
+        let strings = Strings::new(&cfg).unwrap();
+        let c = recognizer_config(&strings, &cfg);
+        let w = c.model_config.whisper;
+        assert!(s(w.encoder).ends_with("e.onnx") && s(w.decoder).ends_with("d.onnx"));
+        assert_eq!((s(w.language).as_str(), s(w.task).as_str()), ("ja", "transcribe"));
+        assert_eq!((w.tail_paddings, w.enable_token_timestamps, w.enable_segment_timestamps), (1000, 0, 0));
+        assert_eq!(s(c.decoding_method), "greedy_search");
+        assert!(c.model_config.model_type.is_null() && c.model_config.transducer.encoder.is_null());
+        assert!(c.model_config.sense_voice.model.is_null() && c.model_config.bpe_vocab.is_null());
+
+        let with = |code: &str| {
+            let model = OfflineModel::Whisper { encoder: dir.path().join("e.onnx"), decoder: dir.path().join("d.onnx"), language: code.into() };
+            Strings::new(&OfflineModelConfig::new(model, dir.path().join("tokens.txt"), 1)).is_ok()
+        };
+        assert!(!with("auto") && !with("") && !with("yue"));
+        std::fs::write(dir.path().join("e.onnx"), b"all_language_codes\x12\x09en,ja,yue").unwrap();
+        assert!(with("yue") && !with("fr"));
+    }
+
+    #[test]
+    fn sensevoice_takes_its_language_and_normalizes_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = |code: &str| {
+            let model = OfflineModel::SenseVoice { model: file(&dir, "m.onnx"), language: code.into() };
+            OfflineModelConfig { hotwords: true, ..OfflineModelConfig::new(model, file(&dir, "tokens.txt"), 2) }
+        };
+        let cfg = config("yue");
+        let strings = Strings::new(&cfg).unwrap();
+        let c = recognizer_config(&strings, &cfg);
+        let v = c.model_config.sense_voice;
+        assert!(s(v.model).ends_with("m.onnx"));
+        assert_eq!((s(v.language).as_str(), v.use_itn), ("yue", 1));
+        assert_eq!(s(c.decoding_method), "greedy_search");
+        assert!(c.model_config.whisper.encoder.is_null() && c.model_config.model_type.is_null());
+        assert!(Strings::new(&config("fr")).is_err());
     }
 
     #[test]

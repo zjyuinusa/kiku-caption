@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use uuid::Uuid;
 
-pub const SUPPORTED_LANGUAGES: [&str; 3] = ["ja", "zh", "en"];
+pub const SUPPORTED_LANGUAGES: [&str; 17] = kiku_core::LOCAL_LANGUAGES;
 pub const BUILT_IN_JA: Uuid = Uuid::from_u128(0xa1b2c3d4_0000_4000_8000_00000000000a);
 pub const BUILT_IN_ZH: Uuid = Uuid::from_u128(0xa1b2c3d4_0000_4000_8000_00000000000b);
 pub const BUILT_IN_EN: Uuid = Uuid::from_u128(0xa1b2c3d4_0000_4000_8000_00000000000c);
@@ -28,7 +28,8 @@ pub fn built_in_id(lang: &str) -> Option<Uuid> {
         "ja" => Some(BUILT_IN_JA),
         "zh" => Some(BUILT_IN_ZH),
         "en" => Some(BUILT_IN_EN),
-        _ => None,
+        // The other languages follow in table order, clear of the three fixed ids.
+        other => SUPPORTED_LANGUAGES.iter().position(|l| *l == other).map(|i| Uuid::from_u128(0xa1b2c3d4_0000_4000_8000_000000000100 + i as u128)),
     }
 }
 
@@ -41,6 +42,20 @@ fn built_in_name(lang: &str) -> &'static str {
         "ja" => "默认日语技术词典",
         "zh" => "默认中文技术词典",
         "en" => "默认英语技术词典",
+        "ko" => "默认韩语技术词典",
+        "yue" => "默认粤语技术词典",
+        "es" => "默认西班牙语技术词典",
+        "fr" => "默认法语技术词典",
+        "de" => "默认德语技术词典",
+        "pt" => "默认葡萄牙语技术词典",
+        "it" => "默认意大利语技术词典",
+        "ru" => "默认俄语技术词典",
+        "ar" => "默认阿拉伯语技术词典",
+        "hi" => "默认印地语技术词典",
+        "id" => "默认印尼语技术词典",
+        "vi" => "默认越南语技术词典",
+        "th" => "默认泰语技术词典",
+        "tr" => "默认土耳其语技术词典",
         _ => "",
     }
 }
@@ -388,7 +403,23 @@ impl DictionaryStore {
         if let Some(p) = built_in_id(language).and_then(|id| s.profiles.iter().find(|p| p.id == id)) {
             return p.clone();
         }
-        self.build_built_in(if is_supported_language(language) { language } else { "ja" }, now_utc())
+        if is_supported_language(language) {
+            return self.build_built_in(language, now_utc());
+        }
+        // No dictionary exists for this language: an empty one, never another language's.
+        let now = now_utc();
+        DictionaryProfile {
+            id: Uuid::nil(),
+            name: String::new(),
+            language_code: language.to_string(),
+            initial_prompt: None,
+            hotwords: Vec::new(),
+            misheard: Vec::new(),
+            legacy_replacements: Vec::new(),
+            is_built_in: true,
+            created_at: now,
+            updated_at: now,
+        }
     }
 
     fn ensure_built_ins_and_active(&self, s: &mut State) -> bool {
@@ -717,6 +748,24 @@ mod tests {
         assert_eq!(&big.hotwords[..60], hotwords.as_slice(), "the file's own terms come first, in order");
         assert_eq!(&big.hotwords[60..], ["Word00", "Word01", "Word02", "Word03"], "the rest of the new spellings do not fit");
         assert_eq!(big.misheard.len(), 20, "the hints are kept even when their spellings do not fit");
+    }
+
+    #[test]
+    fn every_caption_language_has_its_own_dictionary() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = DictionaryStore::open(dir.path(), seeds()).unwrap();
+        let mut ids = HashSet::new();
+        for lang in SUPPORTED_LANGUAGES {
+            let empty = store.active_profile(lang);
+            assert_eq!(empty.language_code, lang);
+            assert!(!empty.name.is_empty() && ids.insert(empty.id), "{lang}");
+            let mine = store.upsert(&DictionaryProfile { id: Uuid::nil(), name: "Mine".into(), hotwords: vec!["Kubernetes".into()], ..empty }).unwrap();
+            store.set_active(lang, mine.id).unwrap();
+            assert_eq!(store.active_profile(lang).id, mine.id);
+            store.delete(mine.id).unwrap();
+            assert_eq!(store.active_profile(lang).language_code, lang);
+        }
+        assert!(store.active_profile("sw").hotwords.is_empty());
     }
 
     #[test]

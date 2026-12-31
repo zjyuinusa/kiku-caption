@@ -303,6 +303,13 @@ fn speech_checks(facts: &EnvironmentFacts) -> Vec<DependencyCheck> {
             true,
             "EnvMsg.LocalModel",
         ),
+        // No language selected: there is no model to look for.
+        None if speech && local && facts.local_asr_model.trim().is_empty() => DependencyCheck {
+            status: EnvironmentCheckStatus::Error,
+            is_required: true,
+            message_code: Some("EnvMsg.LocalModel.Missing".into()),
+            ..DependencyCheck::ok(DependencyKind::LocalAsrModel, "LocalAsrModel")
+        },
         None if speech && local => DependencyCheck {
             status: EnvironmentCheckStatus::Error,
             is_required: true,
@@ -666,7 +673,7 @@ mod tests {
                 .all(|c| c.kind != DependencyKind::SpeakerModel)
         );
         let unknown = EnvironmentFacts {
-            local_asr_model: "whisper-small".into(),
+            local_asr_model: "whisper-huge".into(),
             ..facts(dir.path())
         };
         let row = check_environment(&unknown, false)
@@ -680,6 +687,26 @@ mod tests {
                 Some("EnvMsg.LocalModel.Unknown")
             )
         );
+    }
+
+    #[test]
+    fn added_models_are_probed_and_no_language_reads_as_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let probe = |id: &str| {
+            let f = EnvironmentFacts { local_asr_model: id.into(), ..facts(dir.path()) };
+            find(&check_environment(&f, false), DependencyKind::LocalAsrModel).message_code.clone().unwrap_or_default()
+        };
+        assert_eq!(probe(""), "EnvMsg.LocalModel.Missing");
+        for id in [crate::WHISPER_SMALL, crate::SENSEVOICE_SMALL, "tinyasr-fr-de"] {
+            assert_eq!(probe(id), "EnvMsg.LocalModel.Missing", "{id}");
+            let entry = ModelCatalog::find(id).unwrap();
+            let folder = crate::model_directory(dir.path(), None).join(&entry.install_dir);
+            std::fs::create_dir_all(&folder).unwrap();
+            for f in &entry.files {
+                std::fs::write(folder.join(&f.name), b"x").unwrap();
+            }
+            assert_eq!(probe(id), "EnvMsg.LocalModel.Ok", "{id}");
+        }
     }
 
     #[test]

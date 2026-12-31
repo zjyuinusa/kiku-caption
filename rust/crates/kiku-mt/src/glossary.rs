@@ -3,6 +3,7 @@
 //! the listed spelling wherever the translation already contains a case/width variant of it.
 
 use kiku_core::hotwords::fold_key;
+use kiku_core::lang::can_cut_between;
 
 /// Apply glossary post-replacement to `translation`. `source` is the original caption.
 pub fn apply_glossary(source: &str, translation: &str, terms: &[String], corrections: &[(String, String)]) -> String {
@@ -34,8 +35,10 @@ fn replace_folded(text: &str, from: &str, to: &str) -> String {
     if folded_from.is_empty() {
         return text.to_string();
     }
+    // A match must not end inside a written cluster.
+    let whole = |end: Option<char>| !matches!((from.chars().next_back(), end), (Some(a), Some(b)) if !can_cut_between(a, b));
     // Fast path: exact substring.
-    if text.contains(from) {
+    if text.contains(from) && text.match_indices(from).all(|(at, m)| whole(text[at + m.len()..].chars().next())) {
         return text.replace(from, to);
     }
     // Walk chars so a full-width / case variant still matches.
@@ -49,7 +52,7 @@ fn replace_folded(text: &str, from: &str, to: &str) -> String {
     while i < chars.len() {
         if i + needle.len() <= chars.len() {
             let slice: String = chars[i..i + needle.len()].iter().collect();
-            if fold_key(&slice) == folded_from {
+            if fold_key(&slice) == folded_from && whole(chars.get(i + needle.len()).copied()) {
                 out.push_str(to);
                 i += needle.len();
                 continue;
@@ -73,5 +76,11 @@ mod tests {
         assert!(out.contains("Milvus"), "{out}");
         let heard = apply_glossary("ミルバスを導入します", "引入ミルバス。", &terms, &corrections);
         assert!(heard.contains("Milvus") && !heard.contains("ミルバス"), "{heard}");
+    }
+
+    #[test]
+    fn replacement_keeps_clusters_whole() {
+        assert_eq!(replace_folded("राम रामा", "राम", "X"), "X रामा");
+        assert_eq!(replace_folded("привет мир", "МИР", "Мир"), "привет Мир");
     }
 }

@@ -46,6 +46,11 @@ pub fn enable_utf8_stdio() {
     }
 }
 
+/// The language when none is given. An app that has no local language selected stays without one.
+fn fallback(app_language: Option<&str>, local: bool) -> &'static str {
+    if local && app_language.is_some() { "" } else { "ja" }
+}
+
 pub async fn execute(cli: Cli) -> Result<(), CliError> {
     let exe_dir = std::env::current_exe()
         .ok()
@@ -103,7 +108,7 @@ pub async fn execute(cli: Cli) -> Result<(), CliError> {
             run_transcribe(TranscribeJob {
                 wav,
                 mode,
-                language: resolve_transcribe_language(mode, language_or(language.as_deref(), app_language, "ja")),
+                language: resolve_transcribe_language(mode, language_or(language.as_deref(), app_language, fallback(app_language, mode == TranscribeMode::Local)))?,
                 speakers: speakers_enabled(
                     speakers,
                     no_speakers,
@@ -163,17 +168,18 @@ pub async fn execute(cli: Cli) -> Result<(), CliError> {
                 RealtimeEngine::Local => s.local_recognition_language.as_str(),
                 RealtimeEngine::Api => s.recognition_language.as_str(),
             });
-            let language = language_or(language.as_deref(), app_language, "ja");
+            let language = language_or(language.as_deref(), app_language, fallback(app_language, engine == RealtimeEngine::Local));
+            let language = match engine {
+                RealtimeEngine::Local => local::local_language(&language)?.to_string(),
+                RealtimeEngine::Api => kiku_core::language_tag(&language),
+            };
             // Live captions run the model the app chose for the language (files: the offline one).
             if models.choice.is_none() && engine == RealtimeEngine::Local {
-                models.choice = app.as_ref().and_then(|s| s.local_models.get(kiku_core::local_language(&language)).cloned());
+                models.follow_app_choice(&language, app.as_ref().and_then(|s| s.local_models.get(&language)).map(String::as_str));
             }
             realtime::run(realtime::RealtimeJob {
                 input,
-                language: match engine {
-                    RealtimeEngine::Local => kiku_core::local_language(&language).into(),
-                    RealtimeEngine::Api => kiku_core::language_tag(&language),
-                },
+                language,
                 stream,
                 seconds,
                 reference,

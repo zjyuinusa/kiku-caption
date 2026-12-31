@@ -940,7 +940,7 @@ fn text_before(tokens: &[(String, f32)], full: &str, at: u64) -> Option<usize> {
         if !ch.is_whitespace() && ch != '\u{2581}' {
             n += 1;
             if n == k {
-                return Some(i + ch.len_utf8());
+                return Some(kiku_core::lang::cluster_end(full, i + ch.len_utf8()));
             }
         }
     }

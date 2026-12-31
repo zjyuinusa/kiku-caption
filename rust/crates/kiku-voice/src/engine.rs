@@ -74,7 +74,7 @@ pub fn join_text(a: &str, b: &str) -> String {
     if b.is_empty() {
         return a.to_string();
     }
-    let wide = |c: char| (c as u32) >= 0x2E80;
+    let wide = |c: char| (c as u32) >= 0x2E80 || ('\u{0E00}'..='\u{0E7F}').contains(&c);
     let last = a.chars().last().unwrap();
     let first = b.chars().next().unwrap();
     if wide(last) || wide(first) { format!("{a}{b}") } else { format!("{a} {b}") }

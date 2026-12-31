@@ -100,22 +100,21 @@ fn segments(state: &AppState, id: Uuid) -> Res<Vec<SummarySegment>> {
 
 /// Output language of the minutes: the saved choice, else the UI language.
 pub(crate) fn output_language(settings: &kiku_config::UserSettings) -> String {
-    match settings.summary_output_language.as_deref().map(str::trim) {
-        Some(l @ ("zh" | "ja" | "en")) => l.to_string(),
-        _ => kiku_core::ui_target_language(&settings.ui_language).to_string(),
-    }
+    settings
+        .summary_output_language
+        .as_deref()
+        .and_then(kiku_core::local_language)
+        .unwrap_or_else(|| kiku_core::ui_target_language(&settings.ui_language))
+        .to_string()
 }
 
 /// The dictionary language of a meeting: its recognition language when a dictionary language,
-/// else the local caption language (API mode with `auto`).
+/// else the local caption language (API mode with `auto`), else the UI language.
 pub(crate) fn dictionary_language(recognition: &str, settings: &kiku_config::UserSettings) -> String {
-    let head = recognition.trim().to_ascii_lowercase();
-    let head = head.split(['-', '_']).next().unwrap_or("");
-    if kiku_config::dictionary::is_supported_language(head) {
-        head.to_string()
-    } else {
-        kiku_core::local_language(&settings.local_recognition_language).to_string()
-    }
+    kiku_core::local_language(recognition)
+        .or_else(|| kiku_core::local_language(&settings.local_recognition_language))
+        .unwrap_or_else(|| kiku_core::ui_target_language(&settings.ui_language))
+        .to_string()
 }
 
 /// What the model is told about this meeting's spellings: the active dictionary of the meeting's
@@ -534,9 +533,14 @@ mod tests {
         let s = kiku_config::UserSettings { local_recognition_language: "en".into(), ui_language: "ja-JP".into(), ..Default::default() };
         assert_eq!(dictionary_language("zh-CN", &s), "zh");
         assert_eq!(dictionary_language("auto", &s), "en");
+        assert_eq!(dictionary_language("fr", &s), "fr");
         assert_eq!(output_language(&s), "ja");
+        let none = kiku_config::UserSettings { local_recognition_language: String::new(), ui_language: "zh-CN".into(), ..Default::default() };
+        assert_eq!(dictionary_language("auto", &none), "zh");
         let s = kiku_config::UserSettings { summary_output_language: Some("en".into()), ..Default::default() };
         assert_eq!(output_language(&s), "en");
+        let s = kiku_config::UserSettings { summary_output_language: Some("de".into()), ..Default::default() };
+        assert_eq!(output_language(&s), "de");
     }
 
     #[test]

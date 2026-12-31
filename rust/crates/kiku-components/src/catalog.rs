@@ -602,10 +602,13 @@ impl ModelCatalog {
     /// then streaming, then TinyASR.
     pub fn local_models_for(language: &str) -> Vec<ModelCatalogEntry> {
         let language = kiku_core::local_language(language);
-        Self::entries_of(ComponentKind::LocalAsrModel)
+        let mut models: Vec<ModelCatalogEntry> = Self::entries_of(ComponentKind::LocalAsrModel)
             .into_iter()
             .filter(|e| e.language.as_deref() == Some(language))
-            .collect()
+            .collect();
+        // Installed models that only the online list names (none unless the app enabled it).
+        models.extend(crate::market::registered_for(language));
+        models
     }
 
     /// The default local model of a language: its standard offline model (not TinyASR, not
@@ -667,6 +670,7 @@ impl ModelCatalog {
         Self::entries()
             .into_iter()
             .find(|e| e.component_id.eq_ignore_ascii_case(id))
+            .or_else(|| crate::market::registered(id))
     }
 
     /// The directory the entry's files go into.

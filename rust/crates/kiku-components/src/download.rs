@@ -54,11 +54,22 @@ impl DownloadError {
 pub struct SecureDownloader {
     transport: Arc<dyn RawHttpTransport>,
     max_redirects: u32,
+    /// When set, the URL and every redirect target must pass it.
+    allowed: Option<fn(&str) -> bool>,
 }
 
 impl SecureDownloader {
     pub fn new(transport: Arc<dyn RawHttpTransport>, max_redirects: u32) -> Self {
-        Self { transport, max_redirects }
+        Self { transport, max_redirects, allowed: None }
+    }
+
+    pub(crate) fn transport(&self) -> Arc<dyn RawHttpTransport> {
+        Arc::clone(&self.transport)
+    }
+
+    /// The same downloader, limited to URLs (redirects included) that `allowed` accepts.
+    pub(crate) fn restricted(&self, allowed: fn(&str) -> bool) -> Self {
+        Self { transport: Arc::clone(&self.transport), max_redirects: self.max_redirects, allowed: Some(allowed) }
     }
 
     pub async fn download(
@@ -106,11 +117,12 @@ impl SecureDownloader {
         progress: &(dyn Fn(InstallProgress) + Send + Sync),
         cancel: &CancellationToken,
     ) -> Result<DownloadResult, DownloadError> {
-        let mut response = follow_redirects(
+        let mut response = follow_redirects_within(
             self.transport.as_ref(),
             &spec.url,
             spec.allow_insecure_http,
             self.max_redirects,
+            self.allowed,
             cancel,
         )
         .await?;
@@ -163,6 +175,7 @@ impl SecureDownloader {
     }
 }
 
+#[cfg(test)]
 pub(crate) async fn follow_redirects(
     transport: &dyn RawHttpTransport,
     url: &str,
@@ -170,6 +183,21 @@ pub(crate) async fn follow_redirects(
     max_redirects: u32,
     cancel: &CancellationToken,
 ) -> Result<RawResponse, DownloadError> {
+    follow_redirects_within(transport, url, allow_insecure_http, max_redirects, None, cancel).await
+}
+
+pub(crate) async fn follow_redirects_within(
+    transport: &dyn RawHttpTransport,
+    url: &str,
+    allow_insecure_http: bool,
+    max_redirects: u32,
+    allowed: Option<fn(&str) -> bool>,
+    cancel: &CancellationToken,
+) -> Result<RawResponse, DownloadError> {
+    let outside = || DownloadError::Redirect { code: "host", message: "Download host is not allowed.".into() };
+    if allowed.is_some_and(|ok| !ok(url)) {
+        return Err(outside());
+    }
     if !is_allowed_url(url, allow_insecure_http) {
         return Err(DownloadError::Redirect { code: "scheme", message: "Initial URL is not an allowed (HTTPS) URL.".into() });
     }
@@ -199,6 +227,9 @@ pub(crate) async fn follow_redirects(
         }
         if !is_allowed_url(next.as_str(), allow_insecure_http) {
             return Err(DownloadError::Redirect { code: "scheme", message: "Redirect target is not an allowed (HTTPS) URL.".into() });
+        }
+        if allowed.is_some_and(|ok| !ok(next.as_str())) {
+            return Err(outside());
         }
         tracing::info!(from = %sanitize_url(current.as_str()), to = %sanitize_url(next.as_str()), "following redirect");
         current = next;

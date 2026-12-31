@@ -1,0 +1,608 @@
+{
+  "schemaVersion": 1,
+  "models": [
+    {
+      "id": "parakeet-tdt_ctc-0.6b-ja",
+      "family": "Parakeet",
+      "kind": "asr",
+      "engine": "NemoCtc",
+      "languages": [
+        "ja"
+      ],
+      "streaming": false,
+      "sizeLabel": "0.6B",
+      "speed": "medium",
+      "recommendFor": "standard",
+      "tags": [
+        "nvidia",
+        "ctc"
+      ],
+      "revision": "bef18eb06680",
+      "minAppVersion": "0.0.1",
+      "name": {
+        "zh": "Parakeet 日语",
+        "en": "Parakeet Japanese",
+        "ja": "Parakeet 日本語"
+      },
+      "help": {
+        "zh": "识别最准，适合大多数电脑。",
+        "en": "Most accurate; suits most PCs.",
+        "ja": "いちばん正確で、たいていの PC に向いています。"
+      },
+      "files": [
+        {
+          "name": "model.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8/resolve/bef18eb066808c90bd0f5df5be685767b0732de8/model.int8.onnx",
+          "sha256": "3addd00ef5bd1742078389e540b77394e4a508bdf2f4c9ad1b4a76d93e76598e",
+          "bytes": 655542604
+        },
+        {
+          "name": "tokens.txt",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8/resolve/bef18eb066808c90bd0f5df5be685767b0732de8/tokens.txt",
+          "sha256": "732f64c53909f2620c713f4106b487d92e6f54a6915b3cd3d1dbd32f9f4f392a",
+          "bytes": 28557
+        }
+      ]
+    },
+    {
+      "id": "nemotron-3.5-asr-streaming-0.6b-560ms",
+      "family": "Nemotron",
+      "kind": "asr",
+      "engine": "NemoStreamingTransducer",
+      "languages": [
+        "ja"
+      ],
+      "streaming": true,
+      "sizeLabel": "0.6B",
+      "speed": "medium",
+      "recommendFor": "strong",
+      "tags": [
+        "nvidia"
+      ],
+      "revision": "ab43d895f598",
+      "minAppVersion": "0.0.1",
+      "name": {
+        "zh": "Nemotron 日语",
+        "en": "Nemotron Japanese",
+        "ja": "Nemotron 日本語"
+      },
+      "help": {
+        "zh": "边说边出字，需要较快的电脑。",
+        "en": "Text appears as people speak; needs a faster PC.",
+        "ja": "話すそばから文字が出ます。速めの PC 向けです。"
+      },
+      "files": [
+        {
+          "name": "encoder.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/resolve/ab43d895f5985b1bbab8b6eac8607fcdc05343f3/encoder.int8.onnx",
+          "sha256": "012e9321373af99021415e0b0eb3ec827b4be3153be6f30d9b448fe65e896e68",
+          "bytes": 657601403
+        },
+        {
+          "name": "decoder.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/resolve/ab43d895f5985b1bbab8b6eac8607fcdc05343f3/decoder.int8.onnx",
+          "sha256": "19f9c98fc6d0a2c33a65a43b36fdb2e914c26c0aa9764be3aebc502a1e982fb0",
+          "bytes": 14978075
+        },
+        {
+          "name": "joiner.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/resolve/ab43d895f5985b1bbab8b6eac8607fcdc05343f3/joiner.int8.onnx",
+          "sha256": "4101c7c679a0bc30483794b27a059e34e79232aa2068d78d51231a22c8b0d7ce",
+          "bytes": 9504438
+        },
+        {
+          "name": "tokens.txt",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11/resolve/ab43d895f5985b1bbab8b6eac8607fcdc05343f3/tokens.txt",
+          "sha256": "729cc103155bafa785f9cd45746cd41cabe97eab7182fc04d594129587958f8a",
+          "bytes": 131440
+        }
+      ]
+    },
+    {
+      "id": "tinyasr-ja",
+      "family": "TinyASR",
+      "kind": "asr",
+      "engine": "TinyAsrOffline",
+      "languages": [
+        "ja"
+      ],
+      "streaming": false,
+      "sizeLabel": "tiny",
+      "speed": "fast",
+      "recommendFor": "light",
+      "tags": [
+        "telegram",
+        "zipformer",
+        "light"
+      ],
+      "revision": "0b8ad96c026b",
+      "minAppVersion": "0.0.1",
+      "name": {
+        "zh": "TinyASR 日语",
+        "en": "TinyASR Japanese",
+        "ja": "TinyASR 日本語"
+      },
+      "help": {
+        "zh": "体积小、运行轻，准确度稍低。",
+        "en": "Small and light to run; a little less accurate.",
+        "ja": "小さく動作も軽め。精度はやや下がります。"
+      },
+      "files": [
+        {
+          "name": "ja.tzf",
+          "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/ja.tzf.gz",
+          "sha256": "a45ae9ceefd835f445129186d305162ee40a2c7603b2c8bd762e4a51cbb303d7",
+          "bytes": 38764152,
+          "gzip": true,
+          "decompressedSha256": "a26b9d0a81371d26fd8bb53feff6488051496d9843da86a74f5838dc560b6da8",
+          "decompressedBytes": 43302166
+        },
+        {
+          "name": "silero_vad.onnx",
+          "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/silero_vad.onnx.gz",
+          "sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+          "bytes": 1936861,
+          "gzip": true,
+          "decompressedSha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+          "decompressedBytes": 2204103
+        }
+      ]
+    },
+    {
+      "id": "parakeet-tdt-0.6b-v3",
+      "family": "Parakeet",
+      "kind": "asr",
+      "engine": "NemoTransducer",
+      "languages": [
+        "en"
+      ],
+      "streaming": false,
+      "sizeLabel": "0.6B",
+      "speed": "medium",
+      "recommendFor": "standard",
+      "tags": [
+        "nvidia",
+        "tdt",
+        "v3"
+      ],
+      "revision": "47ae16ffe829",
+      "minAppVersion": "0.0.1",
+      "name": {
+        "zh": "Parakeet 英语",
+        "en": "Parakeet English",
+        "ja": "Parakeet 英語"
+      },
+      "help": {
+        "zh": "识别最准，适合大多数电脑。",
+        "en": "Most accurate; suits most PCs.",
+        "ja": "いちばん正確で、たいていの PC に向いています。"
+      },
+      "files": [
+        {
+          "name": "encoder.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/encoder.int8.onnx",
+          "sha256": "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8",
+          "bytes": 653312901
+        },
+        {
+          "name": "decoder.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/decoder.int8.onnx",
+          "sha256": "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5",
+          "bytes": 11845274
+        },
+        {
+          "name": "joiner.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/joiner.int8.onnx",
+          "sha256": "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98",
+          "bytes": 6355277
+        },
+        {
+          "name": "tokens.txt",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/tokens.txt",
+          "sha256": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+          "bytes": 93939
+        },
+        {
+          "name": "bpe.vocab",
+          "url": "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/bpe.vocab",
+          "sha256": "41d5e71b3591642eff088151efd7acd4e750124cc0054c8ba9fa3245187a4804",
+          "bytes": 117408
+        }
+      ]
+    },
+    {
+      "id": "nemotron-speech-streaming-en-0.6b-560ms",
+      "family": "Nemotron",
+      "kind": "asr",
+      "engine": "NemoStreamingBpeTransducer",
+      "languages": [
+        "en"
+      ],
+      "streaming": true,
+      "sizeLabel": "0.6B",
+      "speed": "medium",
+      "recommendFor": "strong",
+      "tags": [
+        "nvidia",
+        "punctuation"
+      ],
+      "revision": "52056fdc0709",
+      "minAppVersion": "0.0.1",
+      "name": {
+        "zh": "Nemotron 英语",
+        "en": "Nemotron English",
+        "ja": "Nemotron 英語"
+      },
+      "help": {
+        "zh": "边说边出字，需要较快的电脑。",
+        "en": "Text appears as people speak; needs a faster PC.",
+        "ja": "話すそばから文字が出ます。速めの PC 向けです。"
+      },
+      "files": [
+        {
+          "name": "encoder.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25/resolve/52056fdc070914a48dcd68b31b44d6a6f5b85902/encoder.int8.onnx",
+          "sha256": "7d932213491ad355c6e5576705dc3494731a52af87d7a1b954559340147909d8",
+          "bytes": 652916849
+        },
+        {
+          "name": "decoder.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25/resolve/52056fdc070914a48dcd68b31b44d6a6f5b85902/decoder.int8.onnx",
+          "sha256": "0be9702c2f427a2b6bb241d298e0d3836a558de1f5b9fd3018f1cce6e2b3fa98",
+          "bytes": 7257753
+        },
+        {
+          "name": "joiner.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25/resolve/52056fdc070914a48dcd68b31b44d6a6f5b85902/joiner.int8.onnx",
+          "sha256": "a35eac38a22ebceb04d230ed7afe0d68f446ba6914a036b97f14fece95967e23",
+          "bytes": 1735862
+        },
+        {
+          "name": "tokens.txt",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25/resolve/52056fdc070914a48dcd68b31b44d6a6f5b85902/tokens.txt",
+          "sha256": "dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff",
+          "bytes": 8952
+        }
+      ]
+    },
+    {
+      "id": "tinyasr-en-ru-uk",
+      "family": "TinyASR",
+      "kind": "asr",
+      "engine": "TinyAsrOffline",
+      "languages": [
+        "en"
+      ],
+      "streaming": false,
+      "sizeLabel": "tiny",
+      "speed": "fast",
+      "recommendFor": "light",
+      "tags": [
+        "telegram",
+        "zipformer",
+        "light"
+      ],
+      "revision": "0b8ad96c026b",
+      "minAppVersion": "0.0.1",
+      "name": {
+        "zh": "TinyASR 英语",
+        "en": "TinyASR English",
+        "ja": "TinyASR 英語"
+      },
+      "help": {
+        "zh": "体积小、运行轻，准确度稍低。",
+        "en": "Small and light to run; a little less accurate.",
+        "ja": "小さく動作も軽め。精度はやや下がります。"
+      },
+      "files": [
+        {
+          "name": "en-ru-uk.tzf",
+          "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/en-ru-uk.tzf.gz",
+          "sha256": "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53",
+          "bytes": 33400935,
+          "gzip": true,
+          "decompressedSha256": "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69",
+          "decompressedBytes": 38257705
+        },
+        {
+          "name": "silero_vad.onnx",
+          "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/silero_vad.onnx.gz",
+          "sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+          "bytes": 1936861,
+          "gzip": true,
+          "decompressedSha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+          "decompressedBytes": 2204103
+        }
+      ]
+    },
+    {
+      "id": "x-asr-zh-en",
+      "family": "X-ASR",
+      "kind": "asr",
+      "engine": "Transducer",
+      "languages": [
+        "zh"
+      ],
+      "streaming": false,
+      "sizeLabel": "",
+      "speed": "fast",
+      "recommendFor": "standard",
+      "tags": [
+        "xasr",
+        "zipformer",
+        "punctuation"
+      ],
+      "revision": "ce812cc05d85",
+      "minAppVersion": "0.0.1",
+      "name": {
+        "zh": "X-ASR 中文",
+        "en": "X-ASR Chinese",
+        "ja": "X-ASR 中国語"
+      },
+      "help": {
+        "zh": "识别准，带标点，也能听懂夹杂的英语。",
+        "en": "Accurate, with punctuation; follows mixed-in English.",
+        "ja": "正確で句読点付き。英語が混ざっても認識します。"
+      },
+      "files": [
+        {
+          "name": "encoder.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03/resolve/ce812cc05d858539a68dd42e86f4fd7a9ce1acf0/encoder-epoch-99-avg-1.int8.onnx",
+          "sha256": "fe0198b52626f2a1012ebb6d6a7259c5137c4c964f3a524135e353f4687b5d14",
+          "bytes": 161744450
+        },
+        {
+          "name": "decoder.onnx",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03/resolve/ce812cc05d858539a68dd42e86f4fd7a9ce1acf0/decoder-epoch-99-avg-1.onnx",
+          "sha256": "a9fe7c320337e6f510809c028a8accf074d45f42aab852e2d29830babc41a3f9",
+          "bytes": 11309084
+        },
+        {
+          "name": "joiner.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03/resolve/ce812cc05d858539a68dd42e86f4fd7a9ce1acf0/joiner-epoch-99-avg-1.int8.onnx",
+          "sha256": "aedb7fa697b2ab43f20499826fff7c997eea7d67db77be97769aeeeb726e63b3",
+          "bytes": 2581422
+        },
+        {
+          "name": "tokens.txt",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-x-asr-zipformer-transducer-zh-en-punct-int8-2026-06-03/resolve/ce812cc05d858539a68dd42e86f4fd7a9ce1acf0/tokens.txt",
+          "sha256": "b818a60878b9aae978cbb8ad594acbd403d76d1af2e31ef4197c84e2dbdba27c",
+          "bytes": 58806
+        }
+      ]
+    },
+    {
+      "id": "x-asr-zh-en-streaming-160ms",
+      "family": "X-ASR",
+      "kind": "asr",
+      "engine": "StreamingTransducer",
+      "languages": [
+        "zh"
+      ],
+      "streaming": true,
+      "sizeLabel": "",
+      "speed": "fast",
+      "recommendFor": "strong",
+      "tags": [
+        "xasr",
+        "zipformer",
+        "punctuation"
+      ],
+      "revision": "e8dbc29054b2",
+      "minAppVersion": "0.0.1",
+      "name": {
+        "zh": "X-ASR 中文（实时）",
+        "en": "X-ASR Chinese (live)",
+        "ja": "X-ASR 中国語（リアルタイム）"
+      },
+      "help": {
+        "zh": "边说边出字，需要较快的电脑。",
+        "en": "Text appears as people speak; needs a faster PC.",
+        "ja": "話すそばから文字が出ます。速めの PC 向けです。"
+      },
+      "files": [
+        {
+          "name": "encoder.int8.onnx",
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2",
+          "sha256": "68633dced8b8891be5b9309496cd939bbeba9188f1c1774957196f11a491aa25",
+          "bytes": 155278641,
+          "archiveMember": "sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05/encoder.int8.onnx"
+        },
+        {
+          "name": "decoder.onnx",
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2",
+          "sha256": "a1cbc9eac2d5e3fb6617a218c67ad6daaa7f4e0fd225f08b2c22ab0413c8c257",
+          "bytes": 11309084,
+          "archiveMember": "sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05/decoder.onnx"
+        },
+        {
+          "name": "joiner.int8.onnx",
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2",
+          "sha256": "aedb7fa697b2ab43f20499826fff7c997eea7d67db77be97769aeeeb726e63b3",
+          "bytes": 2581422,
+          "archiveMember": "sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05/joiner.int8.onnx"
+        },
+        {
+          "name": "tokens.txt",
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2",
+          "sha256": "b818a60878b9aae978cbb8ad594acbd403d76d1af2e31ef4197c84e2dbdba27c",
+          "bytes": 58806,
+          "archiveMember": "sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05/tokens.txt"
+        }
+      ],
+      "archive": {
+        "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-x-asr-160ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05.tar.bz2",
+        "sha256": "8a6fca056e1a342546edd78be4d50274e2c01898e7b8ae8fc336f6410319c399",
+        "bytes": 133898007
+      }
+    },
+    {
+      "id": "tinyasr-zh",
+      "family": "TinyASR",
+      "kind": "asr",
+      "engine": "TinyAsrOffline",
+      "languages": [
+        "zh"
+      ],
+      "streaming": false,
+      "sizeLabel": "tiny",
+      "speed": "fast",
+      "recommendFor": "light",
+      "tags": [
+        "telegram",
+        "zipformer",
+        "light"
+      ],
+      "revision": "0b8ad96c026b",
+      "minAppVersion": "0.0.1",
+      "name": {
+        "zh": "TinyASR 中文",
+        "en": "TinyASR Chinese",
+        "ja": "TinyASR 中国語"
+      },
+      "help": {
+        "zh": "体积小、运行轻，准确度稍低。",
+        "en": "Small and light to run; a little less accurate.",
+        "ja": "小さく動作も軽め。精度はやや下がります。"
+      },
+      "files": [
+        {
+          "name": "zh.tzf",
+          "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/zh.tzf.gz",
+          "sha256": "533cd1ccf30fc6f4e0308dfa81f80f0323bacc51a927c1850a24e7a8e176bb59",
+          "bytes": 37248428,
+          "gzip": true,
+          "decompressedSha256": "77e634e6b16298862169df056b9f279dc9d4fd13f982eccc4f690c86a35e1bdd",
+          "decompressedBytes": 49852403
+        },
+        {
+          "name": "silero_vad.onnx",
+          "url": "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models/silero_vad.onnx.gz",
+          "sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+          "bytes": 1936861,
+          "gzip": true,
+          "decompressedSha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+          "decompressedBytes": 2204103
+        }
+      ]
+    },
+    {
+      "id": "silero-vad",
+      "family": "Silero",
+      "kind": "vad",
+      "engine": "SileroVad",
+      "languages": [],
+      "streaming": false,
+      "sizeLabel": "",
+      "speed": "fast",
+      "tags": [
+        "vad"
+      ],
+      "revision": "a3ddb2623efc",
+      "minAppVersion": "0.0.1",
+      "name": {
+        "zh": "语音切分（Silero）",
+        "en": "Speech detection (Silero)",
+        "ja": "音声の区切り（Silero）"
+      },
+      "help": {
+        "zh": "找出有人说话的部分，所有字幕方式都要用。",
+        "en": "Finds where people speak; every caption mode needs it.",
+        "ja": "話している部分を見つけます。どの字幕方式でも必要です。"
+      },
+      "files": [
+        {
+          "name": "silero_vad.onnx",
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+          "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+          "bytes": 643854
+        }
+      ]
+    },
+    {
+      "id": "speaker-campplus",
+      "family": "3D-Speaker",
+      "kind": "speaker",
+      "engine": "SpeakerEmbedding",
+      "languages": [],
+      "streaming": false,
+      "sizeLabel": "",
+      "speed": "fast",
+      "tags": [
+        "speaker",
+        "campplus",
+        "voiceprint"
+      ],
+      "revision": "52d019eb10c2",
+      "minAppVersion": "0.0.1",
+      "name": {
+        "zh": "说话人识别（CAM++）",
+        "en": "Speaker labels (CAM++)",
+        "ja": "話者の区別（CAM++）"
+      },
+      "help": {
+        "zh": "给字幕标上是谁在说话，不需要可以不装。",
+        "en": "Marks who is speaking; optional.",
+        "ja": "誰が話しているかを字幕に付けます。任意です。"
+      },
+      "files": [
+        {
+          "name": "3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx",
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx",
+          "sha256": "e6af4d4c444f3dab01d991bb9b7d5af98eb979e329f6c8880a19d5553561ed25",
+          "bytes": 28281139
+        }
+      ]
+    },
+    {
+      "id": "m2m100-418m",
+      "family": "M2M100",
+      "kind": "translation",
+      "engine": "M2m100",
+      "languages": [
+        "zh",
+        "en",
+        "ja"
+      ],
+      "streaming": false,
+      "sizeLabel": "418M",
+      "speed": "medium",
+      "tags": [
+        "meta",
+        "translation"
+      ],
+      "revision": "9c374f0b7aca",
+      "minAppVersion": "0.0.1",
+      "name": {
+        "zh": "M2M100 翻译",
+        "en": "M2M100 translation",
+        "ja": "M2M100 翻訳"
+      },
+      "help": {
+        "zh": "在本机翻译字幕，不需要联网和 API。",
+        "en": "Translates captions on this PC, offline and without an API.",
+        "ja": "この PC で字幕を翻訳します。ネットも API も不要です。"
+      },
+      "files": [
+        {
+          "name": "encoder.int8.onnx",
+          "url": "https://huggingface.co/Xenova/m2m100_418M/resolve/9c374f0b7aca709787cea97b047bfbbd1559d177/onnx/encoder_model_int8.onnx",
+          "sha256": "b47e2d5f3fe1123a8916a30ac0cf648870faef00d33fbd06afa9a333d8a3c457",
+          "bytes": 284068198
+        },
+        {
+          "name": "decoder.int8.onnx",
+          "url": "https://huggingface.co/Xenova/m2m100_418M/resolve/9c374f0b7aca709787cea97b047bfbbd1559d177/onnx/decoder_model_merged_quantized.onnx",
+          "sha256": "007654bcabb6cea6fd3bde34ce933137b431330b3755781145d7b6906270b45a",
+          "bytes": 344128178
+        },
+        {
+          "name": "tokenizer.json",
+          "url": "https://huggingface.co/Xenova/m2m100_418M/resolve/9c374f0b7aca709787cea97b047bfbbd1559d177/tokenizer.json",
+          "sha256": "03d9e111731c2d71f39a2c2a88499743e4c251385d07f0384b4349a23ba54363",
+          "bytes": 7988527
+        }
+      ]
+    }
+  ]
+}

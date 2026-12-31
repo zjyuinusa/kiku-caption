@@ -9,6 +9,9 @@ mod coordinator;
 mod cpu;
 mod download;
 mod http;
+mod manifest;
+mod market;
+mod metadata;
 mod probes;
 mod progress;
 mod security;
@@ -26,6 +29,9 @@ pub use probes::{
     check_environment, classify_tool, probe_sherpa_runtime, run_version, sherpa_runtime_dir, version_token, EnvironmentFacts,
     SherpaRuntimeProbe, ToolRun, SHERPA_RUNTIME_FILES,
 };
+pub use manifest::{CATALOG_URL, CatalogManifest, ManifestEntry, ManifestError, ManifestFile, is_allowed_download_url};
+pub use market::{MarketModel, MarketView, ModelMarket, registered_languages};
+pub use metadata::{LocalizedText, ModelMetadata, is_known_language, known_languages};
 pub use progress::{InstallProgress, PHASE_DOWNLOADING, PHASE_EXTRACTING, PHASE_VERIFYING};
 pub use security::{is_allowed_url, is_contained_within, is_safe_relative_install_path, is_valid_sha256, sanitize_url};
 pub use usage::{ModelLease, ModelUsageRegistry};

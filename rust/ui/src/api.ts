@@ -44,6 +44,7 @@ export interface Settings {
   TranslationEngine: string;
   /** `Api` (cloud TTS), `Windows` (system voices) or `TtsModel` (a downloaded local model). */
   TtsEngine: string;
+  TtsModelVoices?: Record<string, string>;
   /** Per-language speech engine. Empty follows `TtsEngine`. */
   TtsEngines?: Record<string, string>;
   /** Chosen system or local TTS voice per language. */
@@ -718,6 +719,8 @@ export const api = {
   /** Plays one preview sentence on the monitor / speakers. Call only from a click. */
   windowsTtsListen: (language: string, voiceId?: string | null) =>
     invoke<void>("windows_tts_listen", { language, voiceId: voiceId ?? null }),
+  setTtsModelVoice: (language: string, voiceId: string) =>
+    invoke<WindowsTtsStatus>("set_tts_model_voice", { language, voiceId }),
   supertonicListen: (language: string, voiceId?: string | null) =>
     invoke<void>("supertonic_listen", { language, voiceId: voiceId ?? null }),
   ackTtsLicense: () => invoke<WindowsTtsStatus>("ack_tts_license"),
@@ -748,6 +751,7 @@ export interface WindowsTtsStatus {
   languages: string[];
   chosen: Record<string, string>;
   missing: string[];
+  modelVoices: Record<string, string>;
   engines: Record<string, string>;
   licenseAck: boolean;
   supertonicInstalled: boolean;

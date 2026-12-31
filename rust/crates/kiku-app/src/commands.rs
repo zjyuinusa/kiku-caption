@@ -89,6 +89,7 @@ fn keep_api_settings(mut incoming: UserSettings, current: &UserSettings) -> User
     incoming.api_settings_version = current.api_settings_version;
     incoming.tts_engine = current.tts_engine.clone();
     incoming.tts_voices = current.tts_voices.clone();
+    incoming.tts_model_voices = current.tts_model_voices.clone();
     incoming.tts_engines = current.tts_engines.clone();
     incoming.tts_license_ack = current.tts_license_ack;
     incoming

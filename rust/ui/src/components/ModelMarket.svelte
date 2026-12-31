@@ -224,7 +224,7 @@
   async function listenSupertonic(code: string) {
     listening = `s-${code}`;
     try {
-      const id = models.windowsTts?.chosen?.[code] ?? models.windowsTts?.supertonicVoices?.[0]?.id;
+      const id = models.windowsTts?.modelVoices?.[code] ?? models.windowsTts?.supertonicVoices?.[0]?.id;
       await api.supertonicListen(code, id);
     } catch (e) {
       models.error = errorText(e);
@@ -432,8 +432,8 @@
                           <label class="voice-row">
                             <span>{langName(code)}</span>
                             <select
-                              value={models.windowsTts?.chosen?.[code] ?? models.windowsTts?.supertonicVoices?.[0]?.id ?? "0"}
-                              onchange={(e) => models.actVoice(code, (e.currentTarget as HTMLSelectElement).value)}
+                              value={models.windowsTts?.modelVoices?.[code] ?? models.windowsTts?.supertonicVoices?.[0]?.id ?? "0"}
+                              onchange={(e) => models.actModelVoice(code, (e.currentTarget as HTMLSelectElement).value)}
                             >
                               {#each models.windowsTts?.supertonicVoices ?? [] as v (v.id)}<option value={v.id}>{voiceName(v)}</option>{/each}
                             </select>

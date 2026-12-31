@@ -197,7 +197,11 @@ impl Synthesize for SupertonicEngine {
         if text.is_empty() {
             return Err(VoiceError::NoSpeech);
         }
-        let this = self.clone();
+        let mut this = self.clone();
+        // Dropping this future (the key was pressed again, or the feature was turned off) also
+        // stops the worker, so the next sentence does not wait for an abandoned one.
+        this.cancel = self.cancel.child_token();
+        let _stop_when_dropped = this.cancel.clone().drop_guard();
         let text = text.to_string();
         let language = language.to_string();
         tokio::task::spawn_blocking(move || this.synthesize_blocking(&text, &language))

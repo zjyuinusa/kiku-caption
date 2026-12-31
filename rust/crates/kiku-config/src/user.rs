@@ -76,6 +76,9 @@ pub struct UserSettings {
     /// The system or local TTS voice chosen per language (`zh` → voice id). Empty uses the first
     /// installed voice of that language. Older files have no entry.
     pub tts_voices: BTreeMap<String, String>,
+    /// The Supertonic voice chosen per language (`ja` → speaker id `0`–`9`). Kept apart from
+    /// [`Self::tts_voices`], so switching engines loses neither choice.
+    pub tts_model_voices: BTreeMap<String, String>,
     /// Per-language speech engine (`zh` → `Api` / `Windows` / `TtsModel`). Empty means follow
     /// [`Self::tts_engine`], so older files keep loading unchanged.
     pub tts_engines: BTreeMap<String, String>,
@@ -209,6 +212,7 @@ impl Default for UserSettings {
             translation_engine: "Api".into(),
             tts_engine: "Api".into(),
             tts_voices: BTreeMap::new(),
+            tts_model_voices: BTreeMap::new(),
             tts_engines: BTreeMap::new(),
             tts_license_ack: false,
             sentence_split_enabled: true,
@@ -378,6 +382,11 @@ impl UserSettings {
                 let id = id.trim().to_string();
                 (kiku_core::VOICE_TARGET_LANGUAGES.contains(&language.as_str()) && !id.is_empty()).then_some((language, id))
             })
+            .collect();
+        self.tts_model_voices = std::mem::take(&mut self.tts_model_voices)
+            .into_iter()
+            .map(|(language, id)| (kiku_core::language_tag(language.trim()), id.trim().to_string()))
+            .filter(|(language, id)| matches!(language.as_str(), "ja" | "en") && id.parse::<u8>().is_ok_and(|sid| sid < 10))
             .collect();
         self.tts_engines = std::mem::take(&mut self.tts_engines)
             .into_iter()
@@ -985,6 +994,14 @@ mod tests {
         mixed.normalize();
         assert_eq!(mixed.tts_engine_for("zh"), "Api");
         assert_eq!(mixed.tts_engine_for("ja"), "TtsModel");
+
+        mixed.tts_voices.insert("ja".into(), "Haruka".into());
+        for (language, id) in [("ja-JP", "7"), ("en", "10"), ("zh", "1")] {
+            mixed.tts_model_voices.insert(language.into(), id.into());
+        }
+        mixed.normalize();
+        assert_eq!(mixed.tts_model_voices, BTreeMap::from([("ja".to_string(), "7".to_string())]));
+        assert_eq!(mixed.tts_voice_choice("ja"), Some("Haruka"), "the Windows choice is kept");
     }
 
     #[test]

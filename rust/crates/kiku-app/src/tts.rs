@@ -30,6 +30,7 @@ pub(crate) struct WindowsTtsStatus {
     pub voices: Vec<SystemVoice>,
     pub languages: Vec<String>,
     pub chosen: BTreeMap<String, String>,
+    pub model_voices: BTreeMap<String, String>,
     pub missing: Vec<String>,
     pub engines: BTreeMap<String, String>,
     pub license_ack: bool,
@@ -107,6 +108,7 @@ pub(crate) fn windows_status(state: &AppState, settings: &UserSettings) -> Windo
             voices: Vec::new(),
             languages: Vec::new(),
             chosen: settings.tts_voices.clone(),
+            model_voices: settings.tts_model_voices.clone(),
             missing: TTS_LANGUAGES.iter().map(|s| s.to_string()).collect(),
             engines,
             license_ack,
@@ -124,6 +126,7 @@ pub(crate) fn windows_status(state: &AppState, settings: &UserSettings) -> Windo
         voices,
         languages,
         chosen: settings.tts_voices.clone(),
+            model_voices: settings.tts_model_voices.clone(),
         missing,
         engines,
         license_ack,
@@ -155,7 +158,7 @@ fn local_engine(state: &AppState, settings: &UserSettings) -> Result<SupertonicE
             .ok_or_else(|| "找不到模型目录。".to_string())?;
         *slot = Some(SupertonicEngine::start(runtime, dir).map_err(|e| e.to_string())?);
     }
-    Ok(slot.as_ref().unwrap().clone().with_voices(settings.tts_voices.clone()))
+    Ok(slot.as_ref().unwrap().clone().with_voices(settings.tts_model_voices.clone()))
 }
 
 /// Pipeline synthesizer for the current settings. Local engines never fall back to the cloud.
@@ -189,7 +192,14 @@ pub(crate) fn pipeline_synthesizer(state: &AppState, settings: &UserSettings) ->
                 continue;
             }
             if local.is_none() {
-                local = Some(Arc::new(local_engine(state, settings)?));
+                match local_engine(state, settings) {
+                    Ok(engine) => local = Some(Arc::new(engine)),
+                    // Only this language fails; the others keep their own engine.
+                    Err(error) => {
+                        fallback_error.insert(language.into(), error);
+                        continue;
+                    }
+                }
             }
             if let Some(synth) = local.clone() {
                 by_language.insert(language.into(), synth);
@@ -309,15 +319,6 @@ pub(crate) fn set_tts_voice(state: State<AppState>, language: String, voice_id: 
     if !TTS_LANGUAGES.contains(&language.as_str()) {
         return Err("按键同传目前只支持中文、日语和英语。".into());
     }
-    if settings.tts_engine_for(&language).eq_ignore_ascii_case("TtsModel") {
-        if voice_id.parse::<i32>().ok().is_none_or(|sid| !(0..10).contains(&sid)) {
-            return Err("没有这个音色。".into());
-        }
-        settings.tts_voices.insert(language, voice_id);
-        settings.normalize();
-        state.store_settings(settings.clone())?;
-        return Ok(windows_status(&state, &settings));
-    }
     let voices = list_voices().map_err(|e| e.to_string())?;
     if pick_voice(&voices, &language, Some(&voice_id)).is_none_or(|v| v.id != voice_id) {
         return Err(missing_voice_message(&language));
@@ -350,6 +351,18 @@ pub(crate) async fn windows_tts_listen(state: State<'_, AppState>, language: Str
 }
 
 #[tauri::command]
+pub(crate) fn set_tts_model_voice(state: State<AppState>, language: String, voice_id: String) -> Result<WindowsTtsStatus, String> {
+    let language = kiku_core::language_tag(&language);
+    if !SUPERTONIC_LANGUAGES.contains(&language.as_str()) || !default_voices().iter().any(|v| v.id == voice_id) {
+        return Err("没有这个音色。".into());
+    }
+    let mut settings = state.settings();
+    settings.tts_model_voices.insert(language, voice_id);
+    state.store_settings(settings.clone())?;
+    Ok(windows_status(&state, &settings))
+}
+
+#[tauri::command]
 pub(crate) async fn supertonic_listen(state: State<'_, AppState>, language: String, voice_id: Option<String>) -> Result<(), String> {
     let mut settings = state.settings();
     let lang = kiku_core::language_tag(&language);
@@ -357,7 +370,7 @@ pub(crate) async fn supertonic_listen(state: State<'_, AppState>, language: Stri
         return Err("Supertonic 3 不能读中文。请为中文改用 Windows 系统语音。".into());
     }
     if let Some(id) = voice_id.filter(|s| !s.trim().is_empty()) {
-        settings.tts_voices.insert(lang.clone(), id);
+        settings.tts_model_voices.insert(lang.clone(), id);
     }
     let synth = local_engine(&state, &settings)?;
     let wav = synth.synthesize(preview_phrase(&lang), &lang).await.map_err(|e: VoiceError| e.to_string())?;

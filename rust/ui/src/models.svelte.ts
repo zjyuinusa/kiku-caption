@@ -236,6 +236,10 @@ class ModelsStore {
     await this.act(() => api.selectTtsEngine("Api"));
   }
 
+  async actModelVoice(language: string, voiceId: string) {
+    await this.act(() => api.setTtsModelVoice(language, voiceId));
+  }
+
   async ackLicense() {
     await this.act(() => api.ackTtsLicense());
   }

@@ -635,7 +635,7 @@
       ],
       "streaming": false,
       "sizeLabel": "base",
-      "speed": "fast",
+      "speed": "medium",
       "revision": "bb53ee204431",
       "minAppVersion": "0.0.1",
       "name": {
@@ -644,9 +644,9 @@
         "ja": "Whisper base"
       },
       "help": {
-        "zh": "运行轻快，适合大多数电脑。",
-        "en": "Quick and light; suits most PCs.",
-        "ja": "軽快に動き、たいていの PC に向いています。"
+        "zh": "在本机把语音转成字幕。",
+        "en": "Turns speech into captions on this PC.",
+        "ja": "この PC で音声を字幕にします。"
       },
       "files": [
         {
@@ -694,8 +694,7 @@
       ],
       "streaming": false,
       "sizeLabel": "small",
-      "speed": "medium",
-      "recommendFor": "standard",
+      "speed": "slow",
       "revision": "8f3c18b358db",
       "minAppVersion": "0.0.1",
       "name": {
@@ -704,9 +703,9 @@
         "ja": "Whisper small"
       },
       "help": {
-        "zh": "在本机把语音转成字幕。",
-        "en": "Turns speech into captions on this PC.",
-        "ja": "この PC で音声を字幕にします。"
+        "zh": "更准一些，但较慢，需要较快的电脑。",
+        "en": "More accurate but slower; needs a faster PC.",
+        "ja": "より正確ですが遅めです。速めの PC 向けです。"
       },
       "files": [
         {
@@ -814,8 +813,7 @@
       ],
       "streaming": false,
       "sizeLabel": "turbo",
-      "speed": "medium",
-      "recommendFor": "strong",
+      "speed": "slow",
       "revision": "2ca6ff69fc87",
       "minAppVersion": "0.0.1",
       "name": {
@@ -824,9 +822,9 @@
         "ja": "Whisper turbo"
       },
       "help": {
-        "zh": "在本机把语音转成字幕。",
-        "en": "Turns speech into captions on this PC.",
-        "ja": "この PC で音声を字幕にします。"
+        "zh": "更准一些，但较慢，需要较快的电脑。",
+        "en": "More accurate but slower; needs a faster PC.",
+        "ja": "より正確ですが遅めです。速めの PC 向けです。"
       },
       "files": [
         {

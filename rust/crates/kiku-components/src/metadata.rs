@@ -317,8 +317,7 @@ impl ModelCatalogEntry {
         let name = if size_label.is_empty() || tiny { family.clone() } else { format!("{family} {size_label}") };
         let recommend_for = match (self.kind, id.as_str()) {
             (ComponentKind::LocalAsrModel, _) if tiny => "light",
-            (ComponentKind::LocalAsrModel, "sensevoice-small" | "whisper-small") => "standard",
-            (ComponentKind::LocalAsrModel, "whisper-turbo") => "strong",
+            (ComponentKind::LocalAsrModel, "sensevoice-small") => "standard",
             _ => "",
         };
         let help = match self.kind {

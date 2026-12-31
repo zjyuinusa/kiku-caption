@@ -1,271 +1,500 @@
-<script lang="ts" module>
-  /** Market tabs: one per local caption language, then translation and the shared components. */
-  export type MarketTab = "ja" | "en" | "zh" | "translation" | "shared";
-</script>
-
 <script lang="ts">
-  import { bytes, localKindOf, type DependencyCheck, type InstallProgress, type LocalKind, type LocalModelChoices, type ModelStatus } from "../api";
-  import { t } from "../i18n.svelte";
+  import { untrack } from "svelte";
+  import { bytes, type MarketModel } from "../api";
+  import { langList, langName, langNames, locale, localized, t, tOr } from "../i18n.svelte";
+  import { activeFor, groupByFamily, matches, rank, recommendedIds, servedBy, sortByRank, tierOf, typeOf, type MarketFilter, type MarketGroup, type MarketType } from "../market";
+  import { modelName, models } from "../models.svelte";
+  import { app } from "../store.svelte";
   import Modal from "./Modal.svelte";
 
-  let {
-    tab = $bindable("ja"),
-    models,
-    choices,
-    checks,
-    localTranslation,
-    downloading,
-    progress,
-    busy,
-    error,
-    ondownload,
-    oncancel,
-    onselect,
-    onuninstall,
-    onclose,
-  }: {
-    tab?: MarketTab;
-    models: ModelStatus[];
-    choices: LocalModelChoices | null;
-    checks: DependencyCheck[];
-    localTranslation: boolean;
-    downloading: string | null;
-    progress: InstallProgress | null;
-    busy: boolean;
-    error: string;
-    ondownload: (m: ModelStatus) => void;
-    oncancel: () => void;
-    onselect: (m: ModelStatus) => void;
-    onuninstall: (m: ModelStatus) => void;
-    onclose: () => void;
-  } = $props();
+  let { filter }: { filter: MarketFilter } = $props();
 
-  const TABS: MarketTab[] = ["ja", "en", "zh", "translation", "shared"];
-  const KIND_ORDER: LocalKind[] = ["standard", "streaming", "tinyasr"];
+  const TYPES: MarketType[] = ["all", "asr", "translation", "other"];
 
-  function tabLabel(x: MarketTab): string {
-    if (x === "translation") return t("Market.Tab.Translation");
-    if (x === "shared") return t("Market.Tab.Shared");
-    return t(`Market.Lang.${x}`);
-  }
+  let query = $state("");
+  let language = $state(untrack(() => filter.language));
+  let type = $state<MarketType>(untrack(() => filter.type));
+  /** The language checklist of a multilingual model. */
+  let picking = $state<{ model: MarketModel; all: string[]; chosen: string[] } | null>(null);
 
-  const visible = $derived.by(() => {
-    if (tab === "translation") return models.filter((m) => m.kind === "TranslationModel");
-    if (tab === "shared") return models.filter((m) => m.kind === "VadModel" || m.kind === "SpeakerModel");
-    return models
-      .filter((m) => m.kind === "LocalAsrModel" && m.language === tab)
-      .sort((a, b) => KIND_ORDER.indexOf(localKindOf(a.componentId)) - KIND_ORDER.indexOf(localKindOf(b.componentId)));
-  });
+  const localTranslation = $derived(app.settings?.TranslationEngine === "Local");
+  const locked = $derived(models.downloading !== null || models.busy);
 
   // ---- environment facts the market reacts to ---------------------------------------------------
 
-  const runtimeCheck = $derived(checks.find((c) => c.kind === "SherpaRuntime"));
+  const runtimeCheck = $derived(models.checks.find((c) => c.kind === "SherpaRuntime"));
   const runtimeMissing = $derived(!!runtimeCheck && !runtimeCheck.skipped && runtimeCheck.status !== "Ok");
-  const diskCheck = $derived(checks.find((c) => c.kind === "DiskSpace"));
+  const diskCheck = $derived(models.checks.find((c) => c.kind === "DiskSpace"));
   /** Free space in bytes from the disk check (`"12.3 GB"`), or null when unknown. */
   const freeBytes = $derived.by(() => {
     const n = parseFloat(diskCheck?.detail ?? "");
     return Number.isFinite(n) ? n * 1024 ** 3 : null;
   });
-  const cpu = $derived(choices?.cpu ?? null);
+  const cpu = $derived(models.choices?.cpu ?? null);
+  const tier = $derived(tierOf(models.choices));
+  const reason = $derived(t(`Market.Why.${tier}`, String(cpu?.physicalCores ?? "?")));
 
-  /** The kind this computer suits best: streaming on a strong CPU, light on a weak one. */
-  const suggestedKind = $derived.by((): LocalKind => {
-    if (choices?.recommendStreaming) return "streaming";
-    if (cpu && cpu.physicalCores <= 4 && !cpu.vnni) return "tinyasr";
-    return "standard";
-  });
-
-  function kindLabel(m: ModelStatus): string {
-    if (m.kind === "LocalAsrModel") {
-      const k = localKindOf(m.componentId);
-      return t(k === "standard" ? "Models.Choice.Standard" : k === "streaming" ? "Models.Choice.Streaming" : "Models.Choice.TinyAsr");
-    }
-    if (m.kind === "TranslationModel") return t("Market.Kind.Translation");
-    if (m.kind === "VadModel") return t("Market.Kind.Vad");
-    return t("Market.Kind.Speaker");
+  function served(m: MarketModel): string[] {
+    return servedBy(m, models.choices);
   }
 
-  /** One plain sentence per model; the technical details stay in the tooltip. */
-  function help(m: ModelStatus): string {
-    if (m.kind === "LocalAsrModel") {
-      const k = localKindOf(m.componentId);
-      return t(`${k === "standard" ? "Models.Choice.Standard" : k === "streaming" ? "Models.Choice.Streaming" : "Models.Choice.TinyAsr"}.Help`);
-    }
-    return t(m.kind === "TranslationModel" ? "Market.Help.Translation" : m.kind === "VadModel" ? "Market.Help.Vad" : "Market.Help.Speaker");
+  const recommended = $derived(recommendedIds(models.models, tier, language, models.choices));
+
+  function usedFor(m: MarketModel): string[] {
+    return m.kind === "asr" ? activeFor(m, models.choices) : [];
   }
 
-  function techTip(m: ModelStatus): string {
-    const tip = t(`${m.nameKey}.Tip`);
-    return tip === `${m.nameKey}.Tip` ? "" : tip;
+  function inUse(m: MarketModel): boolean {
+    if (!m.installed) return false;
+    if (m.kind === "translation") return localTranslation;
+    const used = usedFor(m);
+    return language ? used.includes(language) : used.length > 0;
   }
 
-  function isCurrent(m: ModelStatus): boolean {
-    if (m.kind === "LocalAsrModel") return !!m.language && choices?.chosen[m.language] === m.componentId;
-    if (m.kind === "TranslationModel") return localTranslation;
-    return m.installed;
+  function canSelect(m: MarketModel): boolean {
+    if (!m.installed) return false;
+    if (m.kind === "translation") return !localTranslation;
+    if (m.kind !== "asr") return false;
+    const used = usedFor(m);
+    return language ? !used.includes(language) : served(m).some((c) => !used.includes(c));
   }
 
-  function recommended(m: ModelStatus): boolean {
-    return m.kind === "LocalAsrModel" && localKindOf(m.componentId) === suggestedKind;
-  }
-
-  function recommendReason(): string {
-    if (suggestedKind === "streaming") return t("Market.Why.Streaming", String(cpu?.physicalCores ?? "?"));
-    if (suggestedKind === "tinyasr") return t("Market.Why.Light", String(cpu?.physicalCores ?? "?"));
-    return t("Market.Why.Standard");
-  }
-
-  function lowDisk(m: ModelStatus): boolean {
-    return !m.installed && freeBytes !== null && m.totalBytes > freeBytes - 1024 ** 3;
+  function lowDisk(m: MarketModel): boolean {
+    return (!m.installed || m.updateAvailable) && freeBytes !== null && m.totalBytes > freeBytes - 1024 ** 3;
   }
 
   /** Why "uninstall" is not offered, or "" when it is. */
-  function uninstallBlock(m: ModelStatus): string {
-    if (m.kind === "VadModel") return t("Market.Block.Required");
-    if (m.kind === "LocalAsrModel" && isCurrent(m)) return t("Market.Block.InUse");
-    if (m.kind === "TranslationModel" && localTranslation) return t("Market.Block.TranslationInUse");
+  function uninstallBlock(m: MarketModel): string {
+    if (m.kind === "vad") return t("Market.Block.Required");
+    if (m.kind === "translation" && localTranslation) return t("Market.Block.TranslationInUse");
+    if (app.running) return t("Market.Block.Meeting");
+    if (m.inUse) return t("Market.Block.Session");
     return "";
   }
 
-  function pct(): number {
-    return progress?.totalBytes ? Math.max(0, Math.min(100, Math.round((progress.completedBytes / progress.totalBytes) * 100))) : 0;
+  function modeLabel(m: MarketModel): string {
+    return m.kind === "asr" ? t(m.streaming ? "Market.Chip.Streaming" : "Market.Chip.Sentence") : "";
+  }
+
+  function speedLabel(m: MarketModel): string {
+    return m.speed ? tOr(`Market.Speed.${m.speed}`, m.speed) : "";
+  }
+
+  function scopeLabel(m: MarketModel, count: number): string {
+    return m.kind === "asr" && count ? t(count > 1 ? "Market.Chip.Multi" : "Market.Chip.Single") : "";
+  }
+
+  function help(m: MarketModel): string {
+    const own = (m.helpKey && tOr(m.helpKey)) || localized(m.help);
+    if (own) return own;
+    if (m.kind === "asr") return t(m.streaming ? "Market.Help.Streaming" : "Market.Help.Asr");
+    return t(m.kind === "translation" ? "Market.Help.Translation" : m.kind === "vad" ? "Market.Help.Vad" : m.kind === "speaker" ? "Market.Help.Speaker" : "Market.Help.Other");
+  }
+
+  /** Technical details stay in the tooltip. */
+  function techTip(m: MarketModel): string {
+    const tip = m.nameKey ? tOr(`${m.nameKey}.Tip`) : "";
+    const facts = [m.id, m.engine, m.revision && t("Market.Revision", m.revision)].filter(Boolean).join(" · ");
+    const hotwords = m.kind === "asr" && !m.needsNewerApp && !m.supportsHotwords ? t("Caption.NoHotwordDecoding") : "";
+    return [tip, hotwords, facts].filter(Boolean).join("\n");
+  }
+
+  function newerTip(m: MarketModel): string {
+    return m.minAppVersion ? t("Market.NeedsVersion", m.minAppVersion) : t("Market.NeedsNewerTip");
+  }
+
+  function haystack(m: MarketModel): string {
+    const codes = served(m);
+    return [
+      m.id,
+      modelName(m),
+      ...Object.values(m.name ?? {}),
+      m.nameKey ? tOr(m.nameKey) : "",
+      m.family,
+      m.sizeLabel,
+      m.engine,
+      ...(m.tags ?? []),
+      ...codes.flatMap(langNames),
+      modeLabel(m),
+      scopeLabel(m, codes.length),
+      t(`Market.Type.${typeOf(m)}`),
+    ].join("\n");
+  }
+
+  const visible = $derived(
+    models.models.filter(
+      (m) =>
+        (type === "all" || typeOf(m) === type) &&
+        (!language || served(m).includes(language)) &&
+        (!query.trim() || matches(query, served(m), haystack(m), models.allCodes)),
+    ),
+  );
+
+  const groups = $derived.by((): MarketGroup[] => {
+    if (!language) return groupByFamily(visible);
+    return visible.length ? [{ key: "ranked", family: "", models: sortByRank(visible, (m) => rank(m, inUse(m), recommended.has(m.id))) }] : [];
+  });
+
+  const listStatus = $derived.by(() => {
+    const v = models.view;
+    if (!v) return "";
+    if (v.source === "online" && v.updatedAt) {
+      const when = new Date(v.updatedAt * 1000).toLocaleString(locale.lang, { dateStyle: "medium", timeStyle: "short" });
+      return t("Market.List.Updated", when);
+    }
+    return t("Market.List.Builtin");
+  });
+
+  function select(m: MarketModel) {
+    if (m.kind !== "asr") return void models.select(m);
+    if (language) return void models.select(m, [language]);
+    const all = served(m);
+    if (all.length > 1) picking = { model: m, all, chosen: [...all] };
+    else void models.select(m);
+  }
+
+  function toggle(code: string, on: boolean) {
+    if (!picking) return;
+    const chosen = picking.chosen;
+    picking.chosen = picking.all.filter((c) => (c === code ? on : chosen.includes(c)));
+  }
+
+  function confirmPick() {
+    if (!picking || !picking.chosen.length) return;
+    const { model, all, chosen } = picking;
+    picking = null;
+    void models.select(model, chosen.length === all.length ? undefined : [...chosen]);
+  }
+
+  function close() {
+    if (picking) picking = null;
+    else models.close();
+  }
+
+  function clearFilters() {
+    query = "";
+    language = "";
+    type = "all";
   }
 </script>
 
-<Modal title={t("Market.Title")} width={720} {onclose}>
+<Modal title={t("Market.Title")} width={1040} onclose={close}>
   {#snippet actions()}
-    <button onclick={onclose}>{t("Market.Close")}</button>
+    <div class="status small muted" role="status">
+      <span>{models.checking ? t("Market.List.Checking") : listStatus}</span>
+      {#if models.checkFailed && !models.checking}<span>· {t("Market.List.Failed")}</span>{/if}
+      <button class="small-btn" disabled={models.checking} onclick={() => models.checkList(true)}>{t("Market.List.Check")}</button>
+    </div>
+    <span class="spacer"></span>
+    <button onclick={() => models.close()}>{t("Market.Close")}</button>
   {/snippet}
-  <div class="facts small">
+
+  <div class="top">
+    <div class="filters">
+      <input class="search" type="search" bind:value={query} placeholder={t("Market.Search")} aria-label={t("Market.Search")} />
+      <select bind:value={language} aria-label={t("Market.Filter.Language")} title={t("Market.Filter.Language")}>
+        <option value="">{t("Market.Filter.AllLanguages")}</option>
+        {#each models.allCodes as code (code)}
+          <option value={code}>{langName(code)}</option>
+        {/each}
+      </select>
+      <div class="seg" role="group" aria-label={t("Market.Filter.Type")}>
+        {#each TYPES as x (x)}
+          <button class:on={type === x} aria-pressed={type === x} onclick={() => (type = x)}>{t(`Market.Type.${x}`)}</button>
+        {/each}
+      </div>
+    </div>
+    {#if models.error}<p class="notice bad small" role="alert">{models.error}</p>{/if}
+  </div>
+
+  <div class="facts small muted">
     {#if cpu}<span>{t("Market.Fact.Cpu", String(cpu.physicalCores), String(cpu.logicalCores))}{cpu.vnni ? " · VNNI" : ""}</span>{/if}
     {#if diskCheck}<span class:warn={diskCheck.status !== "Ok"}>{t("Market.Fact.Disk", diskCheck.detail ?? "?")}</span>{/if}
-    <span class:warn={runtimeMissing}>{runtimeMissing ? t("Market.Fact.RuntimeMissing") : t("Market.Fact.RuntimeOk")}</span>
+    {#if runtimeCheck}<span class:warn={runtimeMissing}>{runtimeMissing ? t("Market.Fact.RuntimeMissing") : t("Market.Fact.RuntimeOk")}</span>{/if}
   </div>
   {#if runtimeMissing}<p class="notice bad small">{t("Market.RuntimeMissing")}</p>{/if}
 
-  <div class="tabs" role="tablist">
-    {#each TABS as x (x)}
-      <button role="tab" class="tab" class:active={tab === x} aria-selected={tab === x} onclick={() => (tab = x)}>{tabLabel(x)}</button>
-    {/each}
-  </div>
-
-  {#if tab !== "translation" && tab !== "shared"}
-    <p class="small muted">{t("Market.Hint.Language", t(`Market.Lang.${tab}`))} {recommendReason()}</p>
-  {:else if tab === "translation"}
-    <p class="small muted">{localTranslation ? t("Market.Hint.TranslationLocal") : t("Market.Hint.TranslationApi")}</p>
-  {:else}
-    <p class="small muted">{t("Market.Hint.Shared")}</p>
-  {/if}
-
-  <div class="list">
-    {#each visible as m (m.componentId)}
-      {@const current = isCurrent(m)}
-      {@const block = uninstallBlock(m)}
-      <div class="item" class:current title={techTip(m)}>
-        <div class="head">
-          <strong>{kindLabel(m)}</strong>
-          <span class="muted">{t(m.nameKey)}</span>
-          <span class="spacer"></span>
-          {#if recommended(m)}<span class="chip ok">{t("Models.Picker.RecommendedTag")}</span>{/if}
-          {#if current && (m.kind === "LocalAsrModel" || m.kind === "TranslationModel")}<span class="chip accent">{t("Market.Current")}</span>{/if}
-          {#if m.updateAvailable}<span class="chip warn">{t("Models.UpdateAvailable")}</span>{/if}
-          <span class="chip {m.installed ? 'ok' : ''}">{m.installed ? t("Market.Installed", bytes(m.sizeBytes)) : t("Market.NotInstalled", bytes(m.totalBytes))}</span>
-        </div>
-        {#if help(m)}<p class="small muted">{help(m)}</p>{/if}
-
-        {#if downloading === m.componentId}
-          <div class="bar"><div style="width: {pct()}%"></div></div>
-          <div class="actions small">
-            <span>{progress ? t(progress.phaseKey) : t("Install.Preparing")} {pct()}%</span>
-            {#if progress?.totalBytes}<span class="muted">{bytes(progress.completedBytes)} / {bytes(progress.totalBytes)}</span>{/if}
-            <span class="spacer"></span>
-            <button onclick={oncancel}>{t("Models.Picker.Action.Cancel")}</button>
-          </div>
-        {:else}
-          <div class="actions">
-            {#if lowDisk(m)}<span class="small remedy">{t("Market.LowDisk")}</span>{/if}
-            {#if current && m.kind === "LocalAsrModel" && !m.installed}<span class="small remedy">{t("Market.ChosenMissingHere")}</span>{/if}
-            <span class="spacer"></span>
-            {#if !m.installed}
-              <button class="primary" disabled={downloading !== null || busy || lowDisk(m)} onclick={() => ondownload(m)}>{t("Market.Action.Download")}</button>
-            {:else}
-              {#if m.updateAvailable}
-                <button disabled={downloading !== null || busy} title={t("Models.Update.Tip")} onclick={() => ondownload(m)}>{t("Market.Action.Update")}</button>
-              {/if}
-              {#if m.kind === "LocalAsrModel" && !current}
-                <button class="primary" disabled={downloading !== null || busy} onclick={() => onselect(m)}>{t("Market.Action.Select")}</button>
-              {/if}
-              <button class="danger" disabled={!!block || downloading !== null || busy} title={block} onclick={() => onuninstall(m)}>{t("Market.Action.Uninstall")}</button>
-            {/if}
-          </div>
-        {/if}
-      </div>
+  <p class="small muted">
+    {#if type === "translation"}
+      {localTranslation ? t("Market.Hint.TranslationLocal") : t("Market.Hint.TranslationApi")}
+    {:else if type === "other"}
+      {t("Market.Hint.Shared")}
     {:else}
-      <p class="small muted">{t("Common.Loading")}</p>
+      {language ? t("Market.Hint.Language", langName(language)) : t("Market.Hint.All")} {reason}
+    {/if}
+  </p>
+
+  <div class="groups">
+    {#each groups as g (g.key)}
+      <section class="group">
+        {#if !language}
+          <h3>{g.family || t(`Market.Type.${typeOf(g.models[0])}`)}</h3>
+        {/if}
+        <div class="grid">
+          {#each g.models as m (m.id)}
+            {@const codes = served(m)}
+            {@const current = inUse(m)}
+            {@const used = usedFor(m)}
+            {@const block = uninstallBlock(m)}
+            {@const text = help(m)}
+            {@const size = bytes(m.installed && m.sizeBytes ? m.sizeBytes : m.totalBytes)}
+            <article class="item" class:current class:later={m.needsNewerApp} aria-label={modelName(m)}>
+              <strong title={techTip(m)}>{modelName(m)}</strong>
+              <p class="help small muted" title={text}>{text}</p>
+              <div class="chips">
+                {#if current}
+                  <span class="chip accent" title={used.length ? t("Market.UsedFor", langList(used)) : ""}>{t("Market.Current")}</span>
+                {/if}
+                {#if m.installed}<span class="chip ok">{t("Market.Chip.Installed")}</span>{/if}
+                {#if recommended.has(m.id)}<span class="chip ok" title={reason}>{t("Models.Picker.RecommendedTag")}</span>{/if}
+                {#if m.updateAvailable}<span class="chip warn">{t("Models.UpdateAvailable")}</span>{/if}
+                {#if m.needsNewerApp}<span class="chip warn" title={newerTip(m)}>{t("Market.Chip.NeedsNewer")}</span>{/if}
+                {#if m.newerNeedsApp}<span class="chip warn" title={t("Market.UpdateNeedsNewer")}>{t("Market.Chip.NeedsNewer")}</span>{/if}
+              </div>
+              <div class="chips">
+                {#if codes.length > 3}
+                  <button type="button" class="chip more" aria-label={langList(codes)}>
+                    {t("Market.Chip.Languages", codes.length)}
+                    <span class="pop" aria-hidden="true">{langList(codes)}</span>
+                  </button>
+                {:else}
+                  {#each codes as code (code)}<span class="chip lang">{langName(code)}</span>{/each}
+                {/if}
+                {#if scopeLabel(m, codes.length)}<span class="chip">{scopeLabel(m, codes.length)}</span>{/if}
+                {#if modeLabel(m)}<span class="chip" title={t(m.streaming ? "Market.Chip.Streaming.Tip" : "Market.Chip.Sentence.Tip")}>{modeLabel(m)}</span>{/if}
+                {#if m.totalBytes || m.sizeLabel}<span class="chip">{m.sizeLabel && m.totalBytes ? `${m.sizeLabel} · ${size}` : m.sizeLabel || size}</span>{/if}
+                {#if speedLabel(m)}<span class="chip">{speedLabel(m)}</span>{/if}
+              </div>
+
+              <div class="foot">
+                {#if models.downloading === m.id}
+                  <div class="bar"><div style="width: {models.percent}%"></div></div>
+                  <div class="actions small">
+                    <span>{models.progress ? t(models.progress.phaseKey) : t("Install.Preparing")} {models.percent}%</span>
+                    {#if models.progress?.totalBytes}<span class="muted">{bytes(models.progress.completedBytes)} / {bytes(models.progress.totalBytes)}</span>{/if}
+                    <span class="spacer"></span>
+                    <button onclick={() => models.cancel()}>{t("Models.Cancel")}</button>
+                  </div>
+                {:else}
+                  {#if !m.needsNewerApp && lowDisk(m)}<p class="small remedy">{t("Market.LowDisk")}</p>{/if}
+                  <div class="actions">
+                    {#if m.needsNewerApp}
+                      <span class="small muted">{newerTip(m)}</span>
+                    {:else if !m.installed}
+                      <span class="spacer"></span>
+                      <button class="primary" disabled={locked || lowDisk(m)} onclick={() => models.download(m)}>{t("Market.Action.Download")}</button>
+                    {:else}
+                      <span title={block}>
+                        <button class="danger" class:blocked={!!block} disabled={!!block || locked} title={block} onclick={() => models.uninstall(m)}>{t("Market.Action.Uninstall")}</button>
+                      </span>
+                      <span class="spacer"></span>
+                      {#if m.updateAvailable}
+                        <button disabled={locked || lowDisk(m)} title={t("Models.Update.Tip")} onclick={() => models.download(m)}>{t("Market.Action.Update")}</button>
+                      {/if}
+                      {#if canSelect(m)}
+                        <button class="primary" disabled={locked} title={m.kind === "translation" ? t("Market.SelectTranslation") : ""} onclick={() => select(m)}>{t("Market.Action.Select")}</button>
+                      {/if}
+                    {/if}
+                  </div>
+                {/if}
+              </div>
+            </article>
+          {/each}
+        </div>
+      </section>
+    {:else}
+      {#if !models.view}
+        <p class="small muted">{models.error ? "" : t("Common.Loading")}</p>
+      {:else}
+        <div class="empty">
+          <p class="muted">{language && !query.trim() ? t("Market.Empty.Language", langName(language)) : t("Market.Empty")}</p>
+          <button onclick={clearFilters}>{t("Market.Empty.Clear")}</button>
+        </div>
+      {/if}
     {/each}
   </div>
-  {#if error}<p class="notice bad small">{error}</p>{/if}
 </Modal>
 
+{#if picking}
+  <Modal title={t("Market.Pick.Title", modelName(picking.model))} width={480} onclose={() => (picking = null)}>
+    <p class="small muted">{t("Market.Pick.Hint")}</p>
+    <div class="row">
+      <button class="small-btn" onclick={() => picking && (picking.chosen = [...picking.all])}>{t("Market.Pick.All")}</button>
+      <button class="small-btn" onclick={() => picking && (picking.chosen = [])}>{t("Market.Pick.None")}</button>
+    </div>
+    <div class="checklist">
+      {#each picking.all as code (code)}
+        {@const now = models.available.find((l) => l.code === code)?.activeId}
+        <label class="check" title={now ? t("Picker.Uses", models.nameOf(now)) : ""}>
+          <input type="checkbox" checked={picking.chosen.includes(code)} onchange={(e) => toggle(code, e.currentTarget.checked)} />
+          {langName(code)}
+        </label>
+      {/each}
+    </div>
+    {#snippet actions()}
+      <button onclick={() => (picking = null)}>{t("Common.Cancel")}</button>
+      <button class="primary" disabled={!picking?.chosen.length} onclick={confirmPick}>{t("Market.Action.Select")}</button>
+    {/snippet}
+  </Modal>
+{/if}
+
 <style>
-  .facts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 14px;
-    color: var(--muted, inherit);
-  }
-  .facts .warn {
-    color: var(--warn);
-  }
-  .tabs {
-    display: flex;
-    gap: 4px;
-    border-bottom: 1px solid var(--line);
-  }
-  .tab {
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: transparent;
-    padding: 6px 12px;
-    font: inherit;
-    color: inherit;
-    cursor: pointer;
-  }
-  .tab.active {
-    border-bottom-color: var(--accent);
-    font-weight: 600;
-  }
-  .list {
-    display: grid;
-    gap: 8px;
-  }
-  .item {
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 10px 12px;
-    display: grid;
-    gap: 6px;
-  }
-  .item.current {
-    border-color: var(--accent);
-  }
-  .head,
-  .actions {
+  .status {
+    order: -1;
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
   }
-  .item p {
-    margin: 0;
+  .small-btn {
+    font-size: 12px;
+    padding: 3px 10px;
   }
-  .chip.accent {
-    color: var(--accent);
-    border-color: var(--accent);
+  .top {
+    position: sticky;
+    top: -8px;
+    z-index: 2;
+    display: grid;
+    gap: 8px;
+    margin: -8px 0 0;
+    padding: 8px 0;
+    background: var(--surface);
   }
+  .filters {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .search {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+  .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .seg button {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+  .seg button.on {
+    background: var(--accent-soft);
+    font-weight: 600;
+  }
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+  }
+  .facts .warn,
   .remedy {
     color: var(--warn);
+  }
+  .groups {
+    display: grid;
+    gap: 18px;
+    align-content: start;
+    min-height: min(420px, 50vh);
+  }
+  .group {
+    display: grid;
+    gap: 8px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+    gap: 10px;
+  }
+  .item {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    background: var(--surface);
+  }
+  .item strong {
+    overflow-wrap: anywhere;
+  }
+  .item.current {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .item.later {
+    background: var(--surface-2);
+  }
+  .help {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .chips:empty {
+    display: none;
+  }
+  .chip.accent {
+    color: var(--accent-ink);
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .chip.lang,
+  .chip.more {
+    color: var(--ink);
+  }
+  button.more {
+    position: relative;
+    cursor: help;
+    font-size: 12px;
+    padding: 1px 8px;
+    border-radius: 999px;
+  }
+  .pop {
+    display: none;
+    position: absolute;
+    left: 0;
+    top: calc(100% + 4px);
+    z-index: 3;
+    width: max-content;
+    max-width: 240px;
+    white-space: normal;
+    text-align: left;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--ink);
+    color: var(--surface);
+  }
+  .more:hover .pop,
+  .more:focus-visible .pop {
+    display: block;
+  }
+  .foot {
+    margin-top: auto;
+    padding-top: 4px;
+    display: grid;
+    gap: 6px;
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .actions button {
+    padding: 4px 12px;
+  }
+  .blocked {
+    pointer-events: none;
   }
   .bar {
     height: 6px;
@@ -278,5 +507,16 @@
     height: 100%;
     background: var(--accent);
     transition: width 0.2s;
+  }
+  .empty {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    padding: 40px 0;
+  }
+  .checklist {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 6px 12px;
   }
 </style>

@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, clock, dateTime, errorText, LOCAL_LANGUAGES, localLanguage, type CapturePreview, type Meeting, type StartOptions } from "../api";
+  import { api, clock, dateTime, errorText, localLanguage, type CapturePreview, type Meeting, type StartOptions } from "../api";
   import { langName, t } from "../i18n.svelte";
   import { app, history, timeline } from "../store.svelte";
+  import { models } from "../models.svelte";
+  import LanguagePicker from "../components/LanguagePicker.svelte";
   import Timeline from "../components/Timeline.svelte";
   import StartDialog from "../components/StartDialog.svelte";
   import Minutes from "../components/Minutes.svelte";
@@ -15,6 +17,7 @@
   let deleteTarget = $state<Meeting | null>(null);
   let historyMenu = $state<{ x: number; y: number; meeting: Meeting } | null>(null);
   let blocked = $state<string[]>([]);
+  let blockedByModel = $state(false);
   let busy = $state(false);
   let now = $state(Date.now());
 
@@ -29,23 +32,30 @@
   }
   const target = $derived(uiTarget(s.UiLanguage));
   const localLang = $derived(localLanguage(s.LocalRecognitionLanguage));
-  const source = $derived(running && meeting?.isLive ? meeting.language : apiMode ? s.RecognitionLanguage : localLang);
+  const choice = $derived(models.choiceOf(s));
+  const source = $derived(running && meeting?.isLive ? meeting.language : apiMode ? s.RecognitionLanguage : choice);
   const voiceMeeting = $derived(running && meeting?.isLive && meeting.language ? meeting.language : apiMode ? s.RecognitionLanguage : localLang);
   const voiceTarget = $derived(resolveVoiceTarget(s.VoiceTargetLanguage || "auto", voiceMeeting));
   const sameLanguage = $derived(!!source && source.toLowerCase() !== "auto" && source.toLowerCase() === target);
   const elapsed = $derived(meeting?.isLive && running ? clock(now - new Date(meeting.startedAt).getTime()) : "");
 
   onMount(() => {
+    void models.refresh();
+    void models.refreshApi();
     const timer = setInterval(() => (now = Date.now()), 1000);
     return () => clearInterval(timer);
   });
 
   async function setLanguage(value: string) {
-    await app.update({ RecognitionLanguage: value }).catch(app.fail.bind(app));
+    await models.choose(value).catch(app.fail.bind(app));
   }
 
-  async function setLocalLanguage(value: string) {
-    await app.update({ LocalRecognitionLanguage: value }).catch(app.fail.bind(app));
+  /** Refuses to start while the local language has no model. The mode stays as it is. */
+  function refuseWithoutModel(): boolean {
+    if (apiMode || s.EnableSpeechRecognition === false || !models.choices || models.choiceOf(s)) return false;
+    blocked = [models.availableCodes.length ? t("Picker.StartBlocked") : t("Picker.StartBlockedNone")];
+    blockedByModel = true;
+    return true;
   }
 
   async function setTranslation(enabled: boolean) {
@@ -60,6 +70,11 @@
   async function openStart() {
     if (opening || busy) return;
     opening = true;
+    await models.refresh();
+    if (refuseWithoutModel()) {
+      opening = false;
+      return;
+    }
     try {
       startPreviews = await api.capturePreviews();
     } catch (e) {
@@ -73,13 +88,15 @@
 
   async function start(options: StartOptions) {
     showStart = false;
-    busy = true;
     blocked = [];
+    blockedByModel = false;
+    if (refuseWithoutModel()) return;
+    busy = true;
     try {
       const report = await api.start({
         ...options,
         recognitionLanguage: s.RecognitionLanguage,
-        localRecognitionLanguage: localLang,
+        localRecognitionLanguage: localLang || undefined,
         translationEnabled: s.TranslationEnabled,
       });
       const blocks = report.checks.filter((c) => c.severity === "Block");
@@ -171,23 +188,7 @@
 
 <div class="home">
   <header class="bar">
-    <label class="field">
-      <span>{t("Home.RecognitionLanguage")}</span>
-      {#if apiMode}
-        <select value={s.RecognitionLanguage} disabled={running} title={t("Home.LanguageTooltip")} onchange={(e) => setLanguage(e.currentTarget.value)}>
-          <option value="auto">{langName("auto")}</option>
-          <option value="ja">{langName("ja")}</option>
-          <option value="en">{langName("en")}</option>
-          <option value="zh">{langName("zh")}</option>
-        </select>
-      {:else}
-        <select value={localLang} disabled={running} title={t("Home.LocalLanguageTooltip")} onchange={(e) => setLocalLanguage(e.currentTarget.value)}>
-          {#each LOCAL_LANGUAGES as code (code)}
-            <option value={code}>{langName(code)}</option>
-          {/each}
-        </select>
-      {/if}
-    </label>
+    <LanguagePicker label={t("Home.RecognitionLanguage")} value={models.storedChoice(s)} disabled={running} onchange={setLanguage} />
 
     <div class="field">
       <span>{t("Home.Translation")}</span>
@@ -366,6 +367,14 @@
       {#each blocked as b}<li>{b}</li>{/each}
     </ul>
     {#snippet actions()}
+      {#if blockedByModel}
+        <button
+          onclick={() => {
+            blocked = [];
+            models.open(models.filterFor(localLang));
+          }}>{t("Picker.OpenMarket")}</button
+        >
+      {/if}
       <button class="primary" onclick={() => (blocked = [])}>{t("Common.Confirm")}</button>
     {/snippet}
   </Modal>

@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount } from "svelte";
-  import { api, errorText, localLanguage, type Dictionary, type ModelStatus } from "../api";
-  import { langName, t } from "../i18n.svelte";
+  import { untrack } from "svelte";
+  import { api, API_LANGUAGES, errorText, localLanguage, type Dictionary } from "../api";
+  import { langName, t, tOr } from "../i18n.svelte";
   import { app } from "../store.svelte";
+  import { models } from "../models.svelte";
   import Modal from "../components/Modal.svelte";
 
   // Limits enforced by kiku-config / kiku-core (counted in UTF-16 code units).
@@ -12,16 +13,18 @@
   const MAX_TERM = 40;
   const MAX_TOTAL = 1000;
 
-  let language = $state(
-    app.settings?.CaptionMode === "LlmApi"
-      ? ["zh", "en"].includes(app.settings?.RecognitionLanguage ?? "")
-        ? app.settings!.RecognitionLanguage
-        : "ja"
-      : localLanguage(app.settings?.LocalRecognitionLanguage),
-  );
-  let models = $state<ModelStatus[]>([]);
+  const apiMode = $derived(app.settings?.CaptionMode === "LlmApi");
+  /** The languages with an installed model. API captions use dictionaries too, so in that mode
+   *  the API's languages are listed as well. */
+  const languages = $derived.by(() => {
+    const codes = new Set<string>(models.availableCodes);
+    if (apiMode) for (const c of API_LANGUAGES) codes.add(c);
+    return models.allCodes.filter((c) => codes.has(c));
+  });
+  const preferred = $derived(apiMode ? localLanguage(app.settings?.RecognitionLanguage) : localLanguage(app.settings?.LocalRecognitionLanguage));
+  let language = $state("");
   /** The local model of this language decodes greedily: hotwords only reach the API hints and the glossaries. */
-  const noHotwordDecoding = $derived(models.some((m) => m.kind === "LocalAsrModel" && m.language === language && m.supportsHotwords === false));
+  const noHotwordDecoding = $derived(models.activeModel(language)?.supportsHotwords === false);
   let list = $state<Dictionary[]>([]);
   let activeId = $state("");
   let selected = $state<Dictionary | null>(null);
@@ -99,12 +102,22 @@
   }
 
   function display(d: Dictionary) {
-    return d.isBuiltIn ? t("Dict.BuiltIn." + d.languageCode) : d.name;
+    return d.isBuiltIn ? tOr("Dict.BuiltIn." + d.languageCode) || t("Dict.BuiltIn.Other", langName(d.languageCode)) : d.name;
   }
 
   async function reload(selectId?: string) {
-    list = await api.dictionaries(language);
-    activeId = (await api.activeDictionary(language)).id;
+    const wanted = language;
+    if (!wanted) {
+      list = [];
+      activeId = "";
+      edit(null);
+      return;
+    }
+    const found = await api.dictionaries(wanted);
+    const active = (await api.activeDictionary(wanted)).id;
+    if (wanted !== language) return;
+    list = found;
+    activeId = active;
     const next = list.find((d) => d.id === (selectId ?? selected?.id)) ?? list.find((d) => d.id === activeId) ?? list[0] ?? null;
     edit(next);
   }
@@ -203,12 +216,23 @@
     }
   }
 
-  onMount(() => {
+  function show(next: string) {
+    language = next;
+    selected = null;
+    status = "";
     reload().catch(app.fail.bind(app));
-    api
-      .modelStatus()
-      .then((m) => (models = m))
-      .catch(() => {});
+  }
+
+  void models.refresh();
+
+  // Follows installs and uninstalls; unsaved edits are kept on screen.
+  $effect(() => {
+    const codes = languages;
+    untrack(() => {
+      if (codes.includes(language) || (language && dirty)) return;
+      const next = codes.includes(preferred) ? preferred : apiMode && codes.includes("ja") ? "ja" : (codes[0] ?? "");
+      if (next !== language) show(next);
+    });
   });
 </script>
 
@@ -216,29 +240,34 @@
   <div class="row">
     <h1>{t("Dict.Title")}</h1>
     <span class="spacer"></span>
-    <label class="row small">
-      {t("Dict.LanguageFilter")}
-      <select
-        value={language}
-        onchange={(e) => {
-          const next = e.currentTarget.value;
-          e.currentTarget.value = language;
-          guard(() => {
-            language = next;
-            selected = null;
-            reload().catch(app.fail.bind(app));
-          });
-        }}
-      >
-        <option value="ja">{langName("ja")}</option>
-        <option value="en">{langName("en")}</option>
-        <option value="zh">{langName("zh")}</option>
-      </select>
-    </label>
+    {#if languages.length || language}
+      <label class="row small">
+        {t("Dict.LanguageFilter")}
+        <select
+          value={language}
+          onchange={(e) => {
+            const next = e.currentTarget.value;
+            e.currentTarget.value = language;
+            guard(() => show(next));
+          }}
+        >
+          {#each languages.includes(language) || !language ? languages : [language, ...languages] as code (code)}
+            <option value={code}>{langName(code)}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
   </div>
   <p class="small muted">{t("Dict.Disclaimer")}</p>
   {#if noHotwordDecoding}<p class="notice small">{t("Dict.NoHotwordDecoding", langName(language))}</p>{/if}
 
+  {#if !language}
+    <div class="notice row">
+      <span>{t("Dict.NoLanguage")}</span>
+      <span class="spacer"></span>
+      <button class="primary" onclick={() => models.open({ type: "asr" })}>{t("Market.Open")}</button>
+    </div>
+  {:else}
   <div class="layout">
     <aside class="card side">
       <div class="row tools">
@@ -346,6 +375,7 @@
       {/if}
     </section>
   </div>
+  {/if}
 </div>
 
 {#if pending}

@@ -203,6 +203,18 @@ chatgpt
 | `i18n.svelte.ts` | `t(key, ...args)`，`{0}` 占位符；查找顺序：当前语言 → 中文 → key |
 | `strings.ts` | 三种语言的全部界面文案；新增文案时三种语言都要加同一个 key |
 
+`components/ModelMarket.svelte` 是模型市场（卡片、搜索、筛选），`market.ts` 放筛选、排序和分组，`models.svelte.ts` 保存各页面共用的模型与可用语言，`components/LanguagePicker.svelte` 是「自动（API）」加可用语言的选择框。语言名称只来自 `strings.ts` 的 `Lang.<code>`。
+
+### 模型列表
+
+`models/catalog.json` 由内置目录（`kiku-components/src/catalog.rs`）和展示信息（`metadata.rs`）生成，程序打开模型市场时从 `main` 分支读取（每天最多一次，缓存在 `%LOCALAPPDATA%\KikuCaption\model-catalog-cache.json`）。改了内置目录后重新生成：
+
+```bash
+KIKU_UPDATE_CATALOG=1 scripts/cargo-ucrt.sh test -p kiku-components committed_catalog
+```
+
+`manifest.rs` 负责校验和合并：只接受 HTTPS 和白名单主机，每个文件都要有 SHA-256 和大小，id 与文件名限 `[a-z0-9._-]`；有一项不合规就整份不用。不认识的语言代码直接忽略。
+
 ### 事件（后端 → 前端）
 
 `caption`、`translation`、`session`、`meeting`、`meeting-deleted`、`session-fault`、`preflight`、`settings-changed`、

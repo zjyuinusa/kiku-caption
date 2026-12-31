@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import PickOrType from "./PickOrType.svelte";
   import { VOICE_NAMES } from "../voices";
   import {
@@ -13,7 +13,6 @@
     isStreamingAsr,
     NO_HINT_PROTOCOLS,
     NO_MODEL_PROTOCOLS,
-    on,
     TTS_PROTOCOLS,
     VOICE_PROTOCOLS,
     type ApiConfigView,
@@ -22,12 +21,11 @@
     type FeatureKey,
     type FeaturePresetView,
     type FeatureSettings,
-    type InstallProgress,
-    type ModelStatus,
     type PresetView,
   } from "../api";
   import { langName, t } from "../i18n.svelte";
   import { app } from "../store.svelte";
+  import { modelName, models } from "../models.svelte";
 
   type Status = { text: string; kind: "ok" | "warn" | "bad" | "" };
   type Editor = { provider: ApiProvider; baseUrl: string; key: string; hasKey: boolean; isNew: boolean; advanced: boolean };
@@ -42,18 +40,23 @@
   let featureStatus = $state<Record<string, Status>>({});
   let featuresStatus = $state<Status | null>(null);
   let busy = $state(false);
-  let mtModel = $state<ModelStatus | null>(null);
-  let mtDownloading = $state(false);
-  let mtProgress = $state<InstallProgress | null>(null);
-  let mtError = $state("");
-  const LOCAL_MT = "m2m100-418m";
+  const mtModel = $derived.by(() => {
+    const all = models.models.filter((m) => m.kind === "translation" && !m.needsNewerApp);
+    return all.find((m) => m.installed) ?? all[0];
+  });
   const localEngine = $derived(app.settings?.TranslationEngine === "Local");
 
   onMount(() => {
     load();
-    return on("model-progress", (p) => {
-      if (p.which === LOCAL_MT) mtProgress = p.progress;
-    });
+    void models.refresh();
+  });
+
+  // The market can install the model or switch the engine while this page is open.
+  let seen = untrack(() => models.revision);
+  $effect(() => {
+    if (models.revision === seen) return;
+    seen = models.revision;
+    refreshSettings().catch(app.fail.bind(app));
   });
 
   async function load() {
@@ -63,17 +66,9 @@
       primary = c.primaryProviderId;
       features = structuredClone(c.features);
       loadError = "";
-      await refreshModel();
+      models.asrReady = c.status.find((s) => s.feature === "asr")?.ready ?? false;
     } catch (e) {
       loadError = errorText(e);
-    }
-  }
-
-  async function refreshModel() {
-    try {
-      mtModel = (await api.modelStatus()).find((m) => m.componentId === LOCAL_MT) ?? null;
-    } catch {
-      mtModel = null;
     }
   }
 
@@ -82,6 +77,7 @@
     const c = await api.apiConfig();
     cfg = c;
     app.keySet = c.status.find((s) => s.feature === "translation")?.ready ?? false;
+    models.asrReady = c.status.find((s) => s.feature === "asr")?.ready ?? false;
   }
 
   async function setEngine(engine: string) {
@@ -90,23 +86,6 @@
       await refreshSettings();
     } catch (e) {
       app.fail(e);
-    }
-  }
-
-  async function downloadLocalModel() {
-    mtDownloading = true;
-    mtProgress = null;
-    mtError = "";
-    try {
-      await api.downloadModel(LOCAL_MT);
-      await refreshModel();
-      await refreshSettings();
-    } catch (e) {
-      const text = errorText(e);
-      if (!text.toLowerCase().includes("cancel")) mtError = t("Models.Error", text);
-    } finally {
-      mtDownloading = false;
-      mtProgress = null;
     }
   }
 
@@ -444,23 +423,13 @@
       </select>
       <span>{t("Api.TranslationEngine.Hint")}</span>
     </label>
-    {#if localEngine}
-      <div class="row">
-        <span>{t("Api.LocalModel")}: {mtModel ? t(mtModel.nameKey) : t("Models.M2m100")}</span>
-        <span class="chip {mtModel?.installed ? 'ok' : 'warn'}">{mtModel?.installed ? t("Models.Installed") : t("Models.Missing")}</span>
-        {#if mtModel}<span class="small muted">{bytes(mtModel.totalBytes)}</span>{/if}
-        <span class="spacer"></span>
-        {#if mtDownloading}
-          <button onclick={() => api.cancelDownload()}>{t("Models.Cancel")}</button>
-        {:else if !mtModel?.installed || mtModel.updateAvailable}
-          <button class="primary" onclick={downloadLocalModel}>{mtError ? t("Models.Retry") : mtModel?.updateAvailable ? t("Models.Update") : t("Models.Download")}</button>
-        {/if}
-      </div>
-      {#if mtDownloading && mtProgress}
-        <span class="small muted">{bytes(mtProgress.completedBytes)}{mtProgress.totalBytes ? ` / ${bytes(mtProgress.totalBytes)}` : ""}</span>
-      {/if}
-      {#if mtError}<span class="small bad">{mtError}</span>{/if}
-    {/if}
+    <div class="row">
+      <span>{t("Api.LocalModel")}{mtModel ? `: ${modelName(mtModel)}` : ""}</span>
+      <span class="chip {mtModel?.installed ? 'ok' : localEngine ? 'warn' : ''}">{mtModel?.installed ? t("Models.Installed") : t("Models.Missing")}</span>
+      {#if mtModel}<span class="small muted">{bytes(mtModel.totalBytes)}</span>{/if}
+      <span class="spacer"></span>
+      <button class:primary={localEngine && !mtModel?.installed} onclick={() => models.open({ type: "translation" })}>{t("Market.Manage")}</button>
+    </div>
   </section>
 
   <section class="card form">

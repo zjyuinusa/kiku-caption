@@ -19,8 +19,9 @@ appsettings.*.local.json
 secrets.json
 *.secret
 
-# Downloaded models (user/runtime data, not source)
-/models/
+# Downloaded models (user/runtime data, not source). Only the published model list is committed.
+/models/*
+!/models/catalog.json
 
 # Bundled tools: binaries are built or downloaded locally, only .gitkeep is committed.
 tools/ffmpeg/*

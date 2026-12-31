@@ -14,7 +14,7 @@ export interface Settings {
   CaptionMode: CaptionMode;
   /** Component catalog id of the Japanese local model (older builds read it; the local model now follows `LocalRecognitionLanguage`). */
   LocalAsrModel: string;
-  /** Local caption language: `ja` (default), `en` or `zh`. Each has an offline and a streaming model. */
+  /** Local caption language code (`ja`, `ko`, ...), used when `CaptionMode` is `LocalCtc`. */
   LocalRecognitionLanguage: string;
   /** The local model chosen per language (`ja` → catalog id), set by `select_local_model`; a general save keeps the stored value. */
   LocalModels?: Record<string, string>;
@@ -177,34 +177,80 @@ export interface ModelStatus {
   updateAvailable?: boolean;
 }
 
-/** The three recognizer kinds the environment picker offers per language. */
-export type LocalKind = "standard" | "streaming" | "tinyasr";
-
-/** Classifies a local model by its component id so the picker can show one row per language. */
-export function localKindOf(componentId: string): LocalKind {
-  if (componentId.startsWith("tinyasr-")) return "tinyasr";
-  if (componentId.includes("streaming") || componentId.startsWith("nemotron-")) return "streaming";
-  return "standard";
+/** One caption language in `local_model_choices`. */
+export interface LanguageModels {
+  code: string;
+  /** Every catalog model serving this language. */
+  modelIds: string[];
+  installedIds: string[];
+  /** The model live captions run for it; null when none is installed. */
+  activeId: string | null;
 }
 
 /** `local_model_choices`: the local model per language (`ja` → catalog id). */
 export interface LocalModelChoices {
-  /** What the user chose (the offline model when never chosen). */
   chosen: Record<string, string>;
-  /** What live captions run now: the chosen model, or the language's other installed one. */
+  /** What live captions run now, for the available languages only. */
   active: Record<string, string>;
   /** This CPU is strong enough to recommend the streaming models (a hint only; never applied by itself). */
   recommendStreaming: boolean;
   cpu: { physicalCores: number; logicalCores: number; vnni: boolean };
+  /** Every supported caption language, in display order. */
+  languages: LanguageModels[];
 }
 
-/** Local caption languages, in UI order. Each has one model in the catalog. */
-export const LOCAL_LANGUAGES = ["ja", "en", "zh"] as const;
+/** Supported caption languages, in display order. Which of them can be used depends on the installed models. */
+export const CAPTION_LANGUAGES = ["zh", "en", "ja", "ko", "yue", "es", "fr", "de", "pt", "it", "ru", "ar", "hi", "id", "vi", "th", "tr"] as const;
 
-/** The stored local language, or `ja` for anything else (same rule as the backend). */
+/** Languages the API recognition setting offers. */
+export const API_LANGUAGES = ["ja", "en", "zh"] as const;
+
+/** The code of a stored local language (`zh-CN` → `zh`); empty when there is none. */
 export function localLanguage(value: unknown): string {
-  const v = typeof value === "string" ? value.trim().toLowerCase().split(/[-_]/)[0] : "";
-  return (LOCAL_LANGUAGES as readonly string[]).includes(v) ? v : "ja";
+  const v = typeof value === "string" ? (value.trim().toLowerCase().split(/[-_]/)[0] ?? "") : "";
+  return v === "cmn" ? "zh" : v === "jp" ? "ja" : v;
+}
+
+/** A text of the model list by interface language (`zh`, `en`, `ja`, ...). */
+export type LocalizedText = Record<string, string>;
+
+export interface MarketModel {
+  id: string;
+  family: string;
+  /** `asr` | `translation` | `vad` | `speaker` | something newer. */
+  kind: string;
+  engine: string;
+  languages: string[];
+  streaming: boolean;
+  sizeLabel: string;
+  /** `fast` | `medium` | `slow` | "". */
+  speed: string;
+  /** `strong` | `standard` | `light` | "". */
+  recommendFor: string;
+  tags: string[];
+  revision: string;
+  minAppVersion: string;
+  name: LocalizedText;
+  help: LocalizedText;
+  nameKey: string;
+  helpKey?: string;
+  builtin: boolean;
+  installed: boolean;
+  sizeBytes: number;
+  totalBytes: number;
+  updateAvailable: boolean;
+  needsNewerApp: boolean;
+  newerNeedsApp: boolean;
+  inUse: boolean;
+  supportsHotwords: boolean;
+}
+
+export interface MarketView {
+  source: "builtin" | "online";
+  /** Unix seconds. */
+  updatedAt: number | null;
+  checkFailed: boolean;
+  models: MarketModel[];
 }
 
 export interface InstallProgress {
@@ -504,7 +550,7 @@ export interface WavStatus {
 
 export interface StartOptions {
   recognitionLanguage?: string;
-  /** Local caption language (`ja` / `en` / `zh`). */
+  /** Local caption language code. */
   localRecognitionLanguage?: string;
   translationEnabled?: boolean;
   captureType?: string;
@@ -607,14 +653,18 @@ export const api = {
   wavStart: () => invoke<WavStatus>("wav_capture_start"),
   wavStatus: () => invoke<WavStatus>("wav_capture_status"),
   wavStop: () => invoke<WavStatus>("wav_capture_stop"),
-  recognizeWav: (path: string, language: string) =>
-    invoke<Array<{ startMs: number; endMs: number; text: string }>>("recognize_wav", { path, language }),
+  recognizeWav: (path: string, language: string, captionMode: CaptionMode) =>
+    invoke<Array<{ startMs: number; endMs: number; text: string }>>("recognize_wav", { path, language, captionMode }),
 
   environment: () => invoke<{ checks: DependencyCheck[]; overall: string }>("environment"),
   modelStatus: () => invoke<ModelStatus[]>("model_status"),
   downloadModel: (which: string) => invoke<void>("download_model", { which }),
   localModelChoices: () => invoke<LocalModelChoices>("local_model_choices"),
-  selectLocalModel: (componentId: string) => invoke<LocalModelChoices>("select_local_model", { componentId }),
+  /** `languages` omitted: every language the model serves. */
+  selectLocalModel: (componentId: string, languages?: string[]) =>
+    invoke<LocalModelChoices | null>("select_local_model", languages ? { componentId, languages } : { componentId }),
+  modelMarket: () => invoke<MarketView>("model_market"),
+  refreshModelMarket: (force = false) => invoke<MarketView>("refresh_model_market", { force }),
   cancelDownload: () => invoke<void>("cancel_download"),
   uninstallModel: (componentId: string) => invoke<void>("uninstall_model", { componentId }),
 

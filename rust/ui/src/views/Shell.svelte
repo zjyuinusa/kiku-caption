@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, errorText } from "../api";
+  import { errorText } from "../api";
   import { t } from "../i18n.svelte";
   import { app, connect } from "../store.svelte";
+  import { models } from "../models.svelte";
+  import ModelMarket from "../components/ModelMarket.svelte";
   import Home from "../pages/Home.svelte";
   import SearchOverlay from "../components/SearchOverlay.svelte";
   import Environment from "../pages/Environment.svelte";
@@ -24,7 +26,11 @@
   let ready = $state(false);
   let loadError = $state("");
   /** Worst environment status from the last check (shown as a dot in the nav). */
-  let health = $state<string>("");
+  const health = $derived(models.overall);
+
+  $effect(() => {
+    if (models.openApiSettings) page = "settings";
+  });
 
   function onSearchKey(e: KeyboardEvent) {
     if (e.repeat || e.altKey || e.shiftKey || e.metaKey || !e.ctrlKey || e.key.toLowerCase() !== "f") return;
@@ -35,19 +41,19 @@
 
   onMount(() => {
     const disconnect = connect();
+    const disconnectModels = models.connect();
     window.addEventListener("keydown", onSearchKey, true);
     app
       .load()
+      .then(() => models.refresh())
       .then(() => (ready = true))
       .catch((e) => (loadError = errorText(e)));
     // A quiet background check so the nav can show the environment status.
-    api
-      .environment()
-      .then((r) => (health = r.overall))
-      .catch(() => {});
+    models.check().catch(() => {});
     return () => {
       window.removeEventListener("keydown", onSearchKey, true);
       disconnect();
+      disconnectModels();
     };
   });
 </script>
@@ -81,7 +87,7 @@
     {:else if page === "home"}
       <Home />
     {:else if page === "environment"}
-      <Environment onhealth={(h) => (health = h)} />
+      <Environment />
     {:else if page === "audio"}
       <Audio />
     {:else if page === "dictionary"}
@@ -95,6 +101,10 @@
     <div class="toast notice {app.toast.kind}" role="status">{app.toast.text}</div>
   {/if}
 </div>
+
+{#if models.market}
+  <ModelMarket filter={models.market} />
+{/if}
 
 <MinutesPrivacy />
 

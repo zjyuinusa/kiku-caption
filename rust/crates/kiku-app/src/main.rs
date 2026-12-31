@@ -6,6 +6,7 @@ mod commands;
 mod host;
 mod i18n;
 mod logging;
+mod market;
 mod materials;
 mod minutes;
 mod search;
@@ -119,6 +120,8 @@ fn main() {
             commands::uninstall_model,
             commands::download_model,
             commands::cancel_download,
+            market::model_market,
+            market::refresh_model_market,
             commands::capture_previews,
             commands::audio_devices,
             commands::meter_start,

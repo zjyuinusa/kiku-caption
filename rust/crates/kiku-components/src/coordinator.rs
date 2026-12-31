@@ -66,6 +66,22 @@ pub struct ModelInstallStatus {
 struct Manifest {
     component_id: String,
     files: BTreeMap<String, String>,
+    /// The model list revision installed (absent in older installs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    revision: Option<String>,
+    /// The model list entry of a model that is not built in, so it stays usable when the list
+    /// no longer names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    entry: Option<serde_json::Value>,
+}
+
+/// What an install from the model market records besides the hashes.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct InstallRecord {
+    pub revision: Option<String>,
+    pub entry: Option<serde_json::Value>,
+    /// The pins came from the online list: downloads and redirects stay on allowed hosts.
+    pub restricted: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -94,7 +110,7 @@ impl InstallError {
         }
     }
 
-    fn failed(code: impl Into<String>, message: impl Into<String>) -> Self {
+    pub(crate) fn failed(code: impl Into<String>, message: impl Into<String>) -> Self {
         Self::Failed { code: code.into(), message: message.into() }
     }
 }
@@ -104,11 +120,32 @@ pub struct ModelDownloadCoordinator {
     downloader: SecureDownloader,
     usage: Arc<ModelUsageRegistry>,
     options: ModelDownloadOptions,
+    market: Option<Arc<crate::market::ModelMarket>>,
 }
 
 impl ModelDownloadCoordinator {
     pub fn new(catalog: ModelCatalog, downloader: SecureDownloader, usage: Arc<ModelUsageRegistry>, options: ModelDownloadOptions) -> Self {
-        Self { catalog, downloader, usage, options }
+        Self { catalog, downloader, usage, options, market: None }
+    }
+
+    /// Installs by id follow `market`'s list from now on, and the models it installed that are
+    /// not built in become known to [`ModelCatalog::find`] and [`ModelCatalog::local_models_for`].
+    pub fn with_market(mut self, market: Arc<crate::market::ModelMarket>) -> Self {
+        market.publish(&self);
+        self.market = Some(market);
+        self
+    }
+
+    pub fn market(&self) -> Option<&crate::market::ModelMarket> {
+        self.market.as_deref()
+    }
+
+    pub(crate) fn transport(&self) -> Arc<dyn crate::http::RawHttpTransport> {
+        self.downloader.transport()
+    }
+
+    pub(crate) fn in_use(&self, id: &str) -> bool {
+        self.usage.is_in_use(id)
     }
 
     pub fn catalog(&self) -> &ModelCatalog {
@@ -183,11 +220,36 @@ impl ModelDownloadCoordinator {
         serde_json::from_slice::<Manifest>(&text).ok().filter(|m| m.component_id == entry.component_id)
     }
 
+    /// Whether an install record exists, and the revision it names.
+    pub(crate) fn installed_revision(&self, entry: &ModelCatalogEntry) -> Option<Option<String>> {
+        self.read_manifest(entry).map(|m| m.revision)
+    }
+
+    /// The model list entries recorded by installs of models that are not built in.
+    pub(crate) fn recorded_entries(&self) -> Vec<serde_json::Value> {
+        let Some(root) = self.catalog.model_directory.as_ref() else { return Vec::new() };
+        let Ok(dirs) = std::fs::read_dir(root) else { return Vec::new() };
+        let mut out: Vec<(String, serde_json::Value)> = dirs
+            .flatten()
+            .filter(|d| d.file_type().is_ok_and(|t| t.is_dir()))
+            .filter_map(|d| {
+                let folder = d.file_name().to_str()?.to_string();
+                let id = ModelCatalog::entries().into_iter().find(|b| b.install_dir == folder).map_or(folder, |b| b.component_id);
+                read_record(&d.path(), &id)
+            })
+            .collect();
+        out.extend(ModelCatalog::entries().iter().filter(|b| b.install_dir.is_empty()).filter_map(|b| read_record(root, &b.component_id)));
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out.into_iter().map(|(_, e)| e).collect()
+    }
+
     /// Records the catalog hashes of an entry whose files are all in place and verified. For
     /// gzipped files the stored hash is the uncompressed one (what actually sits on disk).
-    fn write_manifest(&self, entry: &ModelCatalogEntry) -> std::io::Result<()> {
+    fn write_manifest(&self, entry: &ModelCatalogEntry, record: &InstallRecord) -> std::io::Result<()> {
         let Some(path) = self.manifest_path(entry) else { return Ok(()) };
         let manifest = Manifest {
+            revision: record.revision.clone(),
+            entry: record.entry.clone(),
             component_id: entry.component_id.clone(),
             files: entry
                 .files
@@ -208,6 +270,9 @@ impl ModelDownloadCoordinator {
 
     /// Status of every catalog entry, in catalog order.
     pub fn statuses(&self) -> Vec<ModelInstallStatus> {
+        if let Some(market) = &self.market {
+            return market.statuses(self);
+        }
         ModelCatalog::entries().iter().map(|e| self.status(e)).collect()
     }
 
@@ -218,6 +283,9 @@ impl ModelDownloadCoordinator {
         progress: &(dyn Fn(InstallProgress) + Send + Sync),
         cancel: &CancellationToken,
     ) -> Result<(), InstallError> {
+        if let Some(market) = &self.market {
+            return market.install(self, component_id, progress, cancel).await;
+        }
         let entry = ModelCatalog::find(component_id).ok_or_else(|| InstallError::failed("unknown-component", "Unknown component id."))?;
         self.install(&entry, progress, cancel).await
     }
@@ -256,6 +324,9 @@ impl ModelDownloadCoordinator {
         if !entry.install_dir.is_empty() && std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_none()) {
             let _ = std::fs::remove_dir(&dir);
         }
+        if let Some(market) = &self.market {
+            market.publish(self);
+        }
         tracing::info!(id = %entry.component_id, "component uninstalled");
         Ok(())
     }
@@ -264,6 +335,16 @@ impl ModelDownloadCoordinator {
     pub async fn install(
         &self,
         entry: &ModelCatalogEntry,
+        progress: &(dyn Fn(InstallProgress) + Send + Sync),
+        cancel: &CancellationToken,
+    ) -> Result<(), InstallError> {
+        self.install_recorded(entry, &InstallRecord::default(), progress, cancel).await
+    }
+
+    pub(crate) async fn install_recorded(
+        &self,
+        entry: &ModelCatalogEntry,
+        record: &InstallRecord,
         progress: &(dyn Fn(InstallProgress) + Send + Sync),
         cancel: &CancellationToken,
     ) -> Result<(), InstallError> {
@@ -280,6 +361,19 @@ impl ModelDownloadCoordinator {
         let no_dir = || InstallError::failed("no-model-dir", "The model directory is unknown.");
         let dir = self.catalog.install_dir(entry).ok_or_else(no_dir)?;
         let staging = dir.join(format!(".{}.staging", entry.component_id));
+        let restricted;
+        let downloader = if record.restricted {
+            // A link in place of the model's folder could lead outside the model directory.
+            let linked = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_symlink());
+            if (!entry.install_dir.is_empty() && linked(&dir)) || linked(&staging) {
+                return Err(InstallError::failed("io", "The model folder is a link; refusing to write there."));
+            }
+            restricted = self.downloader.restricted(crate::manifest::is_allowed_download_url);
+            &restricted
+        } else {
+            &self.downloader
+        };
+        let previous = self.read_manifest(entry);
 
         // A file already in place with its pinned hash is kept; the others are staged. Gzipped
         // files are matched against the uncompressed hash and size (what sits on disk).
@@ -320,7 +414,7 @@ impl ModelDownloadCoordinator {
             };
             let before = done;
             let forward = move |p: InstallProgress| progress(InstallProgress::new(PHASE_DOWNLOADING, before + p.completed_bytes, Some(total)));
-            self.downloader.download(&spec, &forward, cancel).await.map_err(map_download)?;
+            downloader.download(&spec, &forward, cancel).await.map_err(map_download)?;
             if let Some(g) = &item.file.gzip {
                 tracing::info!(id = %entry.component_id, file = %item.file.name, "decompressing gzipped file");
                 let gz_in = download_destination.clone();
@@ -341,7 +435,7 @@ impl ModelDownloadCoordinator {
             }
             done += item.file.size_bytes;
         }
-        self.install_archive_members(entry, &pending, &staging, done, total, progress, cancel).await?;
+        self.install_archive_members(downloader, entry, &pending, &staging, done, total, progress, cancel).await?;
         progress(InstallProgress::new(PHASE_VERIFYING, total, Some(total)));
 
         // Everything verified: move the staged files over the old ones.
@@ -352,12 +446,34 @@ impl ModelDownloadCoordinator {
             })?;
         }
         let _ = std::fs::remove_dir_all(&staging);
-        if let Err(e) = self.write_manifest(entry) {
+        // Files an earlier revision of an online-list model installed and this one dropped. Only
+        // names recorded by that install, only inside the model's own folder.
+        if record.entry.is_some()
+            && !entry.install_dir.is_empty()
+            && let Some(old) = previous.filter(|m| m.entry.is_some())
+        {
+            for name in old.files.keys() {
+                if entry.file(name).is_none() && crate::manifest::is_safe_name(name) {
+                    let _ = std::fs::remove_file(dir.join(name));
+                }
+            }
+        }
+        if let Err(e) = self.write_manifest(entry, record) {
             tracing::warn!(id = %entry.component_id, error = %e, "component manifest not written");
         }
         tracing::info!(id = %entry.component_id, replaced = pending.len(), "component installed");
         Ok(())
     }
+}
+
+fn read_record(dir: &Path, id: &str) -> Option<(String, serde_json::Value)> {
+    let path = dir.join(format!(".{id}.manifest.json"));
+    if std::fs::metadata(&path).ok()?.len() > crate::manifest::MAX_MANIFEST_BYTES as u64 {
+        return None;
+    }
+    let m: Manifest = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    let entry = m.entry.filter(|e| m.component_id == id && e.get("id").and_then(|v| v.as_str()) == Some(id))?;
+    Some((id.to_string(), entry))
 }
 
 /// One file to fetch: verified into `staged`, then moved to `destination`.
@@ -383,6 +499,7 @@ impl ModelDownloadCoordinator {
     #[allow(clippy::too_many_arguments)]
     async fn install_archive_members(
         &self,
+        downloader: &SecureDownloader,
         entry: &ModelCatalogEntry,
         pending: &[Staged],
         staging: &Path,
@@ -412,7 +529,7 @@ impl ModelDownloadCoordinator {
             allow_insecure_http: false,
         };
         let forward = move |p: InstallProgress| progress(InstallProgress::new(PHASE_DOWNLOADING, done + p.completed_bytes, Some(total)));
-        self.downloader.download(&spec, &forward, cancel).await.map_err(map_download)?;
+        downloader.download(&spec, &forward, cancel).await.map_err(map_download)?;
 
         let extract_total: u64 = missing.iter().map(|m| m.size_bytes).sum();
         progress(InstallProgress::new(PHASE_EXTRACTING, 0, Some(extract_total)));

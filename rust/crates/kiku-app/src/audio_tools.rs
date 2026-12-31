@@ -138,7 +138,7 @@ pub struct RecognizedLine {
 }
 
 /// Recognizes a WAV with the current caption mode (VAD, then the local model or the ASR API).
-pub async fn recognize(state: &AppState, path: &str, language: &str) -> Result<Vec<RecognizedLine>, String> {
+pub async fn recognize(state: &AppState, path: &str, language: &str, mode: Option<kiku_core::CaptionMode>) -> Result<Vec<RecognizedLine>, String> {
     let path = PathBuf::from(path.trim().trim_matches('"'));
     if !path.is_file() {
         return Err(format!("找不到文件：{}", path.display()));
@@ -147,7 +147,7 @@ pub async fn recognize(state: &AppState, path: &str, language: &str) -> Result<V
     if pcm.is_empty() {
         return Err("WAV 文件没有音频数据。".into());
     }
-    let job = state.prepare_file_job(language).await?;
+    let job = state.prepare_file_job(language, mode).await?;
     let progress: FileProgress = Arc::new(|_| {});
     let captions = transcribe_file_pcm(&pcm, job.vad.clone(), job.backend.clone(), job.speakers.clone(), CancellationToken::new(), progress)
         .await

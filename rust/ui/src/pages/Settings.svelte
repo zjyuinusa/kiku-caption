@@ -1,12 +1,19 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, errorText, LOCAL_LANGUAGES, localLanguage, type CaptureDevice, type LocalModelChoices, type ModelStatus, type RenderDevice, type Settings, type VoiceprintInfo } from "../api";
+  import { api, API_LANGUAGES, errorText, type CaptureDevice, type RenderDevice, type Settings, type VoiceprintInfo } from "../api";
   import ApiSettings from "../components/ApiSettings.svelte";
   import { langName, setLang, t } from "../i18n.svelte";
   import { app } from "../store.svelte";
+  import { models } from "../models.svelte";
 
   type Tab = "general" | "subtitle" | "api" | "about";
-  let tab = $state<Tab>("general");
+  let tab = $state<Tab>(models.openApiSettings ? "api" : "general");
+  $effect(() => {
+    if (models.openApiSettings) {
+      tab = "api";
+      models.openApiSettings = false;
+    }
+  });
 
   const DEFAULT_LOCAL_MODEL = "parakeet-tdt_ctc-0.6b-ja";
 
@@ -18,7 +25,6 @@
       ...s,
       CaptionMode: mode,
       LocalAsrModel: model,
-      LocalRecognitionLanguage: localLanguage(s.LocalRecognitionLanguage),
       SpeakerLabels: s.SpeakerLabels !== false,
       RememberSpeakerVoices: s.RememberSpeakerVoices === true,
       VoiceInstalled: s.VoiceInstalled === true,
@@ -46,7 +52,6 @@
   let draft = $state<Settings>(withCaptionDefaults({ ...app.settings! }));
   let saving = $state(false);
   let status = $state<{ text: string; kind: "ok" | "bad" } | null>(null);
-  let models = $state<ModelStatus[]>([]);
   let inputs = $state<CaptureDevice[]>([]);
   let outputs = $state<RenderDevice[]>([]);
   let hotkeyWarn = $state("");
@@ -104,14 +109,6 @@
   }
 
 
-  let choices = $state<LocalModelChoices | null>(null);
-  /** The model live captions run for the selected language (chosen on the environment page). */
-  const localModel = $derived(
-    models.find((m) => m.componentId === choices?.active[draft.LocalRecognitionLanguage]) ??
-      models.find((m) => m.kind === "LocalAsrModel" && m.language === draft.LocalRecognitionLanguage) ??
-      null,
-  );
-
   const fonts = ["Segoe UI, Microsoft YaHei UI", "Microsoft YaHei UI", "Yu Gothic UI", "Meiryo", "Consolas"];
 
   const SUBTITLE_DEFAULTS = {
@@ -131,12 +128,6 @@
 
   onMount(async () => {
     void loadVoiceprints();
-    try {
-      models = await api.modelStatus();
-      choices = await api.localModelChoices();
-    } catch {
-      models = [];
-    }
     try {
       inputs = (await api.devices()).inputs;
     } catch {
@@ -209,6 +200,10 @@
     try {
       const next = withCaptionDefaults({
         ...draft,
+        // The caption mode and language are chosen on Home.
+        CaptionMode: app.settings?.CaptionMode ?? draft.CaptionMode,
+        LocalRecognitionLanguage: app.settings?.LocalRecognitionLanguage ?? draft.LocalRecognitionLanguage,
+        LocalModels: app.settings?.LocalModels ?? draft.LocalModels,
         // The engine is chosen on the API tab; a general save must not roll it back.
         TranslationEngine: app.settings?.TranslationEngine === "Local" ? "Local" : "Api",
       });
@@ -263,43 +258,19 @@
         </select>
       </label>
       <label class="field">
-        <span>{t("General.DefaultRecognitionLanguage")}</span>
-        <select bind:value={draft.RecognitionLanguage} disabled={draft.CaptionMode !== "LlmApi"}>
+        <span>{t("General.ApiRecognitionLanguage")}</span>
+        <select bind:value={draft.RecognitionLanguage}>
           <option value="auto">{langName("auto")}</option>
-          <option value="ja">{langName("ja")}</option>
-          <option value="en">{langName("en")}</option>
-          <option value="zh">{langName("zh")}</option>
+          {#each API_LANGUAGES as code (code)}
+            <option value={code}>{langName(code)}</option>
+          {/each}
         </select>
-        {#if draft.CaptionMode !== "LlmApi"}<span>{t("General.LocalLanguageHint")}</span>{/if}
+        <span>{t("General.ApiRecognitionLanguageHint")}</span>
       </label>
       <div class="field">
         <label class="check"><input type="checkbox" bind:checked={draft.EnableSpeechRecognition} /> {t("General.EnableSpeechRecognition")}</label>
         <span>{t("General.EnableSpeechRecognitionHint")}</span>
       </div>
-      <label class="field">
-        <span>{t("Caption.Mode")}</span>
-        <select bind:value={draft.CaptionMode}>
-          <option value="LocalCtc">{t("Caption.Mode.LocalCtc")}</option>
-          <option value="LlmApi">{t("Caption.Mode.LlmApi")}</option>
-        </select>
-        <span>{t("Caption.ModeHint")}</span>
-      </label>
-      {#if draft.CaptionMode === "LocalCtc"}
-        <label class="field">
-          <span>{t("Caption.LocalLanguage")}</span>
-          <select bind:value={draft.LocalRecognitionLanguage}>
-            {#each LOCAL_LANGUAGES as code (code)}
-              <option value={code}>{langName(code)}</option>
-            {/each}
-          </select>
-          <span>
-            {t("Caption.LocalModel")}: {localModel ? t(localModel.nameKey) : "—"}
-            · {localModel?.installed ? t("Models.Installed") : t("Models.Missing")}
-          </span>
-          <span>{t("Caption.LocalModelHint")}</span>
-          {#if localModel && localModel.supportsHotwords === false}<span>{t("Caption.NoHotwordDecoding")}</span>{/if}
-        </label>
-      {/if}
       <div class="field">
         <label class="check"><input type="checkbox" bind:checked={draft.SpeakerLabels} /> {t("Caption.SpeakerLabels")}</label>
         <span>{t("Caption.SpeakerLabelsHint")}</span>

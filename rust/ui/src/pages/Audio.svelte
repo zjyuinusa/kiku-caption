@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
-  import { api, clock, errorText, LOCAL_LANGUAGES, localLanguage, type Devices, type WavStatus } from "../api";
-  import { langName, t } from "../i18n.svelte";
+  import { api, clock, errorText, type Devices, type WavStatus } from "../api";
+  import { t } from "../i18n.svelte";
   import { app } from "../store.svelte";
+  import { API_CHOICE, models } from "../models.svelte";
+  import LanguagePicker from "../components/LanguagePicker.svelte";
 
   let devices = $state<Devices>({ output: null, inputs: [], windows: [] });
   let micId = $state<string | null>(app.settings?.MicrophoneDeviceId ?? null);
@@ -80,18 +82,27 @@
 
   // WAV → text with the realtime engine.
   let wavPath = $state("");
-  const localMode = app.settings?.CaptionMode !== "LlmApi";
-  let language = $state(localMode ? localLanguage(app.settings?.LocalRecognitionLanguage) : (app.settings?.RecognitionLanguage ?? "auto"));
+  // For this file only; starts from the choice on Home.
+  let language = $state(models.storedChoice(app.settings));
+  const choice = $derived(models.usable(language));
   let recognizing = $state(false);
   let results = $state<Array<{ startMs: number; endMs: number; text: string }> | null>(null);
   let recognizeError = $state("");
 
   async function recognize() {
+    const picked = choice;
+    if (!picked) {
+      recognizeError = t("Picker.StartBlocked");
+      return;
+    }
     recognizing = true;
     recognizeError = "";
     results = null;
     try {
-      results = await api.recognizeWav(wavPath, language);
+      results =
+        picked === API_CHOICE
+          ? await api.recognizeWav(wavPath, app.settings?.RecognitionLanguage || "auto", "LlmApi")
+          : await api.recognizeWav(wavPath, picked, "LocalCtc");
     } catch (e) {
       recognizeError = errorText(e);
     } finally {
@@ -101,6 +112,8 @@
 
   onMount(() => {
     refresh();
+    void models.refresh();
+    void models.refreshApi();
     pollWav().then(() => {
       if (wav?.capturing) wavTimer = setInterval(pollWav, 500);
     });
@@ -199,16 +212,17 @@
       {/if}
     </div>
     <div class="row">
-      <label class="field inline">
-        <span>{t("Audio.RecognitionLanguage")}</span>
-        <select bind:value={language} disabled={recognizing}>
-          {#if !localMode}<option value="auto">{langName("auto")}</option>{/if}
-          {#each LOCAL_LANGUAGES as code (code)}
-            <option value={code}>{langName(code)}</option>
-          {/each}
-        </select>
-      </label>
-      <button class="primary" disabled={recognizing || !wavPath.trim()} onclick={recognize}>
+      <LanguagePicker
+        inline
+        label={t("Audio.RecognitionLanguage")}
+        value={language}
+        disabled={recognizing}
+        onchange={(v) => {
+          language = v;
+          recognizeError = "";
+        }}
+      />
+      <button class="primary" disabled={recognizing || !wavPath.trim() || !choice} onclick={recognize}>
         {recognizing ? t("Audio.Recognizing") : t("Audio.Recognize")}
       </button>
       {#if results}<span class="small muted">{t("Audio.RecognizeDone", results.length)}</span>{/if}
@@ -258,12 +272,6 @@
     width: 2px;
     background: var(--ink);
     opacity: 0.5;
-  }
-  .inline {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
   }
   .path {
     overflow-wrap: anywhere;

@@ -24,6 +24,31 @@ export function t(key: string, ...args: Array<string | number>): string {
   return args.length ? text.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)] ?? "")) : text;
 }
 
+/** The text of `key`, or "" when there is none. */
+export function tOr(key: string, fallback = ""): string {
+  const text = t(key);
+  return text === key ? fallback : text;
+}
+
+/** The one source of language names: `Lang.<code>` in strings.ts. Unknown codes show as they are. */
 export function langName(code: string | undefined | null): string {
-  return code ? t("Lang." + code) : "—";
+  if (!code) return "—";
+  return tOr("Lang." + code) || tOr("Lang." + code.toLowerCase().split(/[-_]/)[0], code);
+}
+
+/** A language's names in every interface language, for searching. */
+export function langNames(code: string): string[] {
+  return Object.values(strings as Record<string, Record<string, string>>)
+    .flatMap((s) => [s["Lang." + code], s["LangAlias." + code]])
+    .filter((n): n is string => !!n);
+}
+
+export function langList(codes: readonly string[]): string {
+  return codes.map((c) => langName(c)).join(t("Lang.Separator"));
+}
+
+/** A text of the model list in the interface language. */
+export function localized(text: Record<string, string> | undefined): string {
+  if (!text) return "";
+  return text[locale.lang] || text[locale.lang.split("-")[0]] || text.en || Object.values(text).find((v) => !!v) || "";
 }

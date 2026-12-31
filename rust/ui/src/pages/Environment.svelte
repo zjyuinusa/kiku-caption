@@ -1,24 +1,15 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, bytes, errorText, LOCAL_LANGUAGES, localKindOf, on, type DependencyCheck, type InstallProgress, type LocalKind, type LocalModelChoices, type ModelStatus, type VoiceSetupStatus } from "../api";
+  import { api, errorText, localLanguage, type DependencyCheck, type MarketModel, type VoiceSetupStatus } from "../api";
   import { langName, t } from "../i18n.svelte";
+  import { groupByModel, type MarketFilter } from "../market";
+  import { modelName, models } from "../models.svelte";
   import { app } from "../store.svelte";
-  import ModelMarket, { type MarketTab } from "../components/ModelMarket.svelte";
 
-  let { onhealth }: { onhealth: (overall: string) => void } = $props();
-
-  let checks = $state<DependencyCheck[]>([]);
-  let overall = $state("");
+  const checks = $derived(models.checks);
+  const overall = $derived(models.overall);
+  const checkedAt = $derived(models.checkedAt);
   let checking = $state(false);
-  let checkedAt = $state("");
-  let models = $state<ModelStatus[]>([]);
-  let choices = $state<LocalModelChoices | null>(null);
-  let selecting = $state(false);
-  let marketOpen = $state(false);
-  let marketTab = $state<MarketTab>("ja");
-  let downloading = $state<string | null>(null);
-  let progress = $state<InstallProgress | null>(null);
-  let downloadError = $state("");
   let copied = $state("");
   let voice = $state<VoiceSetupStatus | null>(null);
   let voiceBusy = $state(false);
@@ -27,12 +18,7 @@
   async function recheck() {
     checking = true;
     try {
-      const r = await api.environment();
-      checks = r.checks;
-      overall = r.overall;
-      checkedAt = new Date().toLocaleTimeString();
-      onhealth(r.overall);
-      await refreshModels();
+      await Promise.all([models.check(), models.refresh()]);
     } catch (e) {
       app.fail(e);
     } finally {
@@ -43,83 +29,14 @@
 
   onMount(() => {
     recheck();
-    return on("model-progress", (p) => {
-      if (p.which === downloading) progress = p.progress;
-    });
   });
 
-  async function refreshModels() {
-    models = await api.modelStatus();
-    try {
-      choices = await api.localModelChoices();
-    } catch {
-      choices = null;
-    }
-  }
-
-  /** Makes an installed recognition model the one its language uses (applies to the next meeting). */
-  async function select(m: ModelStatus) {
-    if (!m.installed || selecting || downloading !== null) return;
-    selecting = true;
-    downloadError = "";
-    try {
-      choices = await api.selectLocalModel(m.componentId);
-      app.settings = await api.settings();
-    } catch (e) {
-      downloadError = errorText(e);
-    } finally {
-      selecting = false;
-    }
-    await recheck();
-  }
-
-  async function download(which: string) {
-    downloading = which;
-    progress = null;
-    downloadError = "";
-    try {
-      await api.downloadModel(which);
-    } catch (e) {
-      const text = errorText(e);
-      if (!text.toLowerCase().includes("cancel")) downloadError = t("Models.Error", text);
-    } finally {
-      downloading = null;
-      progress = null;
-    }
-    await recheck();
-  }
-
-  async function uninstall(m: ModelStatus) {
-    if (!confirm(t("Market.UninstallConfirm", t(m.nameKey), bytes(m.sizeBytes)))) return;
-    selecting = true;
-    downloadError = "";
-    try {
-      await api.uninstallModel(m.componentId);
-    } catch (e) {
-      downloadError = errorText(e);
-    } finally {
-      selecting = false;
-    }
-    await recheck();
-  }
-
-  function openMarket(tab?: MarketTab) {
-    marketTab = tab ?? currentLanguageTab();
-    downloadError = "";
-    marketOpen = true;
-  }
-
-  function currentLanguageTab(): MarketTab {
-    const l = (app.settings?.LocalRecognitionLanguage ?? "ja").toLowerCase().slice(0, 2);
-    return l === "en" || l === "zh" ? l : "ja";
-  }
-
-  /** The market tab that fixes a failing environment row, or null when the row is not about a model. */
-  function marketTabFor(c: DependencyCheck): MarketTab | null {
+  /** The market filter that fixes a failing environment row, or null when the row is not about a model. */
+  function marketFor(c: DependencyCheck): Partial<MarketFilter> | null {
     if (c.skipped || c.status === "Ok") return null;
-    if (c.kind === "LocalAsrModel") return currentLanguageTab();
-    if (c.kind === "VadModel" || c.kind === "SpeakerModel") return "shared";
-    if (c.kind === "TranslationApi" && localTranslation) return "translation";
+    if (c.kind === "LocalAsrModel") return models.filterFor(localLanguage(app.settings?.LocalRecognitionLanguage));
+    if (c.kind === "VadModel" || c.kind === "SpeakerModel") return { type: "other" };
+    if (c.kind === "TranslationApi" && localTranslation) return { type: "translation" };
     return null;
   }
 
@@ -141,11 +58,12 @@
   }
 
   async function copyDiagnostics() {
+    const statuses = await api.modelStatus().catch(() => []);
     const lines = [
       `KikuCaption ${app.version}`,
       `${t("Env.Title")}: ${overall} @ ${checkedAt}`,
       ...checks.map((c) => `- ${c.kind}: ${c.status}${c.skipped ? " (skipped)" : ""} ${c.messageCode ?? ""} ${c.detail ?? ""}`.trim()),
-      ...models.map((m) => `- model ${m.componentId}: ${m.installed ? "installed" : "missing"} ${m.verificationLevel}`),
+      ...statuses.map((m) => `- model ${m.componentId}: ${m.installed ? "installed" : "missing"} ${m.verificationLevel}`),
     ];
     try {
       // Paths are left out on purpose: they can contain the user name.
@@ -157,53 +75,25 @@
     setTimeout(() => (copied = ""), 4000);
   }
 
-  const KNOWN: ModelStatus[] = [
-    { componentId: "parakeet-tdt_ctc-0.6b-ja", kind: "LocalAsrModel", nameKey: "Models.ParakeetJa", installed: false, sizeBytes: 0, totalBytes: 655_571_161, path: null, verificationLevel: "None", language: "ja", streaming: false },
-    { componentId: "nemotron-3.5-asr-streaming-0.6b-560ms", kind: "LocalAsrModel", nameKey: "Models.NemotronJa", installed: false, sizeBytes: 0, totalBytes: 682_215_356, path: null, verificationLevel: "None", language: "ja", streaming: true },
-    { componentId: "tinyasr-ja", kind: "LocalAsrModel", nameKey: "Models.TinyAsrJa", installed: false, sizeBytes: 0, totalBytes: 45_506_269, path: null, verificationLevel: "None", language: "ja", streaming: false },
-    { componentId: "parakeet-tdt-0.6b-v3", kind: "LocalAsrModel", nameKey: "Models.ParakeetEn", installed: false, sizeBytes: 0, totalBytes: 671_724_799, path: null, verificationLevel: "None", language: "en", streaming: false },
-    { componentId: "nemotron-speech-streaming-en-0.6b-560ms", kind: "LocalAsrModel", nameKey: "Models.NemotronEn", installed: false, sizeBytes: 0, totalBytes: 661_919_416, path: null, verificationLevel: "None", language: "en", streaming: true },
-    { componentId: "tinyasr-en-ru-uk", kind: "LocalAsrModel", nameKey: "Models.TinyAsrEn", installed: false, sizeBytes: 0, totalBytes: 40_461_808, path: null, verificationLevel: "None", language: "en", streaming: false },
-    { componentId: "x-asr-zh-en", kind: "LocalAsrModel", nameKey: "Models.XasrZh", installed: false, sizeBytes: 0, totalBytes: 175_693_762, path: null, verificationLevel: "None", language: "zh", streaming: false },
-    { componentId: "x-asr-zh-en-streaming-160ms", kind: "LocalAsrModel", nameKey: "Models.XasrZhStreaming", installed: false, sizeBytes: 0, totalBytes: 169_227_953, path: null, verificationLevel: "None", language: "zh", streaming: true },
-    { componentId: "tinyasr-zh", kind: "LocalAsrModel", nameKey: "Models.TinyAsrZh", installed: false, sizeBytes: 0, totalBytes: 52_056_506, path: null, verificationLevel: "None", language: "zh", streaming: false },
-    { componentId: "silero-vad", kind: "VadModel", nameKey: "Models.SileroVad", installed: false, sizeBytes: 0, totalBytes: 643_854, path: null, verificationLevel: "None" },
-    { componentId: "speaker-campplus", kind: "SpeakerModel", nameKey: "Models.SpeakerCampplus", installed: false, sizeBytes: 0, totalBytes: 28_281_139, path: null, verificationLevel: "None" },
-    { componentId: "m2m100-418m", kind: "TranslationModel", nameKey: "Models.M2m100", installed: false, sizeBytes: 0, totalBytes: 636_184_903, path: null, verificationLevel: "None" },
+  const localTranslation = $derived(app.settings?.TranslationEngine === "Local");
+  /** One row per model in use, with every language that uses it. */
+  const captionRows = $derived(groupByModel(models.available));
+  const translations = $derived(models.models.filter((m) => m.kind === "translation" && m.installed));
+  const SHARED = [
+    { kind: "vad", key: "Market.Kind.Vad" },
+    { kind: "speaker", key: "Market.Kind.Speaker" },
   ];
 
-  const rows = $derived(models.length ? models : KNOWN);
-  const localTranslation = $derived(app.settings?.TranslationEngine === "Local");
-
-  /** The chosen model id of a language: stored choice, else the language's standard offline model. */
-  function chosenModel(language: string): ModelStatus | undefined {
-    const id = choices?.chosen[language];
-    const own = rows.filter((m) => m.kind === "LocalAsrModel" && m.language === language);
-    return (id ? own.find((m) => m.componentId === id) : undefined) ?? own.find((m) => localKindOf(m.componentId) === "standard");
-  }
-
-  /** The chosen model is missing and live captions use the language's other installed model meanwhile. */
-  function standIn(language: string): ModelStatus | null {
-    const chosen = chosenModel(language);
-    const active = choices?.active[language];
-    if (!chosen || !active || active === chosen.componentId) return null;
-    return rows.find((r) => r.componentId === active && r.installed) ?? null;
-  }
-
-  function kindLabel(m: ModelStatus): string {
-    const k: LocalKind = localKindOf(m.componentId);
-    return t(k === "standard" ? "Models.Choice.Standard" : k === "streaming" ? "Models.Choice.Streaming" : "Models.Choice.TinyAsr");
-  }
-
-  function pct(): number {
-    return progress?.totalBytes ? Math.max(0, Math.min(100, Math.round((progress.completedBytes / progress.totalBytes) * 100))) : 0;
+  function sharedModel(kind: string): MarketModel | undefined {
+    const all = models.models.filter((m) => m.kind === kind && !m.needsNewerApp);
+    return all.find((m) => m.installed) ?? all[0];
   }
 
   /** Status chip of a model shown on the page: text and colour class. */
-  function chip(m: ModelStatus): { text: string; cls: string } {
-    if (downloading === m.componentId) return { text: t("Models.Picker.Status.Downloading", String(pct())), cls: "" };
-    if (!m.installed) return { text: t("Market.Chip.Missing"), cls: "bad" };
-    if (m.updateAvailable) return { text: t("Models.UpdateAvailable"), cls: "warn" };
+  function chip(m: MarketModel | undefined, installed = !!m?.installed): { text: string; cls: string } {
+    if (m && models.downloading === m.id) return { text: t("Models.Picker.Status.Downloading", String(models.percent)), cls: "" };
+    if (!installed) return { text: t("Market.Chip.Missing"), cls: "bad" };
+    if (m?.updateAvailable) return { text: t("Models.UpdateAvailable"), cls: "warn" };
     return { text: t("Models.Picker.Status.Ready"), cls: "ok" };
   }
 
@@ -308,8 +198,8 @@
           <strong>{t("Env.Dep." + c.kind)}</strong>
           <p class="small">{message(c)}</p>
           {#if remedy(c)}<p class="small remedy">{remedy(c)}</p>{/if}
-          {#if marketTabFor(c)}
-            <button class="small-btn" onclick={() => openMarket(marketTabFor(c) ?? undefined)}>{t("Market.Fix")}</button>
+          {#if marketFor(c)}
+            <button class="small-btn" onclick={() => models.open(marketFor(c) ?? {})}>{t("Market.Fix")}</button>
           {/if}
           {#if c.resolvedPath}<p class="mono faint">{c.resolvedPath}</p>{/if}
         </div>
@@ -319,52 +209,53 @@
     {/each}
   </section>
 
-  {#snippet currentRow(label: string, m: ModelStatus | undefined, detail: string, note: string, tab: MarketTab)}
+  {#snippet currentRow(label: string, m: MarketModel | undefined, note: string, filter: Partial<MarketFilter>)}
+    {@const c = chip(m)}
     <div class="cur-row">
       <strong>{label}</strong>
       <div>
-        <span>{detail}</span>
-        {#if note}<p class="small remedy">{note}</p>{/if}
+        <span>{m ? modelName(m) : "—"}</span>
+        {#if note}<p class="small muted">{note}</p>{/if}
       </div>
-      {#if m}
-        {@const c = chip(m)}
-        <span class="chip {c.cls}">{c.text}</span>
-      {:else}
-        <span></span>
-      {/if}
-      <button onclick={() => openMarket(tab)}>{t("Market.Change")}</button>
+      <span class="chip {c.cls}">{c.text}</span>
+      <button onclick={() => models.open(filter)}>{t(m?.installed ? "Market.Change" : "Market.Action.Download")}</button>
     </div>
   {/snippet}
 
   <div class="row">
     <h2>{t("Market.Section")}</h2>
     <span class="spacer"></span>
-    <button class="primary" onclick={() => openMarket()}>{t("Market.Open")}</button>
+    {#if captionRows.length}<button class="primary" onclick={() => models.open()}>{t("Market.Open")}</button>{/if}
   </div>
   <p class="small muted">{t("Market.SectionHint")}</p>
   <section class="card list">
-    {#each LOCAL_LANGUAGES as language (language)}
-      {@const m = chosenModel(language)}
-      {@const other = standIn(language)}
-      {@render currentRow(
-        t("Market.Row.Captions", t(`Market.Lang.${language}`)),
-        m,
-        m ? `${kindLabel(m)} · ${t(m.nameKey)}` : "",
-        m && !m.installed ? (other ? t("Models.Picker.StandIn", t(other.nameKey), kindLabel(m)) : t("Market.ChosenMissing")) : "",
-        language as MarketTab,
-      )}
-    {/each}
-    {#if localTranslation}
-      {@const mt = rows.find((r) => r.kind === "TranslationModel")}
-      {@render currentRow(t("Market.Row.Translation"), mt, mt ? t(mt.nameKey) : "", mt && !mt.installed ? t("Market.TranslationMissing") : "", "translation")}
+    {#each captionRows as row (row.id)}
+      {@const c = chip(models.find(row.id), true)}
+      <div class="cur-row">
+        <strong>{t("Market.Row.CaptionsAll")}</strong>
+        <div>
+          <span>{models.nameOf(row.id)}</span>
+          <div class="langs">
+            {#each row.codes as code (code)}<span class="chip">{langName(code)}</span>{/each}
+          </div>
+        </div>
+        <span class="chip {c.cls}">{c.text}</span>
+        <button onclick={() => models.open({ type: "asr", language: row.codes.length === 1 ? row.codes[0] : "" })}>{t("Market.Change")}</button>
+      </div>
     {:else}
-      {@render currentRow(t("Market.Row.Translation"), undefined, t("Market.Row.TranslationApi"), "", "translation")}
-    {/if}
-    {#each rows.filter((r) => r.kind === "VadModel" || r.kind === "SpeakerModel") as m (m.componentId)}
-      {@render currentRow(m.kind === "VadModel" ? t("Market.Kind.Vad") : t("Market.Kind.Speaker"), m, t(m.nameKey), "", "shared")}
+      <div class="row pad empty">
+        <span class="muted">{models.loaded ? t("Market.NoCaptions") : t("Common.Loading")}</span>
+        <span class="spacer"></span>
+        <button class="primary" onclick={() => models.open()}>{t("Market.Open")}</button>
+      </div>
+    {/each}
+    {#each translations as m (m.id)}
+      {@render currentRow(t("Market.Row.Translation"), m, localTranslation ? "" : t("Market.Row.TranslationIdle"), { type: "translation" })}
+    {/each}
+    {#each SHARED as s (s.kind)}
+      {@render currentRow(t(s.key), sharedModel(s.kind), "", { type: "other" })}
     {/each}
   </section>
-  {#if downloadError && !marketOpen}<p class="notice bad small">{downloadError}</p>{/if}
 
   <h2>{t("Voice.Title")}</h2>
   <section class="card voice">
@@ -415,25 +306,6 @@
 
 </div>
 
-{#if marketOpen}
-  <ModelMarket
-    bind:tab={marketTab}
-    models={rows}
-    {choices}
-    {checks}
-    {localTranslation}
-    {downloading}
-    {progress}
-    busy={selecting}
-    error={downloadError}
-    ondownload={(m) => download(m.componentId)}
-    oncancel={() => api.cancelDownload()}
-    onselect={select}
-    onuninstall={uninstall}
-    onclose={() => (marketOpen = false)}
-  />
-{/if}
-
 <style>
   .list {
     padding: 4px 0;
@@ -473,7 +345,7 @@
   }
   .cur-row {
     display: grid;
-    grid-template-columns: 120px 1fr auto auto;
+    grid-template-columns: minmax(120px, 10em) 1fr auto auto;
     gap: 12px;
     align-items: center;
     padding: 9px 16px;
@@ -484,6 +356,18 @@
   }
   .cur-row p {
     margin: 2px 0 0;
+  }
+  .empty {
+    border-bottom: 1px solid var(--line);
+  }
+  .cur-row button {
+    justify-self: end;
+  }
+  .langs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
   }
   .small-btn {
     margin-top: 6px;

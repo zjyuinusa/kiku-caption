@@ -90,6 +90,14 @@ VB-CABLE（VB-Audio Virtual Cable）是 VB-Audio 的捐赠软件（donationware�
 
 下载后按固定的 SHA-256 与文件大小校验（见 [`docs/UserGuide.md`](docs/UserGuide.md)）。每种本地识别语言只需要下载自己选用的那一个模型（离线、流式、TinyASR 轻量三选一）。Parakeet 权重（日语、英语）使用须遵守 CC-BY-4.0：保留署名 “NVIDIA, Parakeet”，注明许可并标明是否修改。Nemotron 3.5 ASR 按 OpenMDW-1.1 使用；Nemotron Speech Streaming EN 按 NVIDIA Open Model License 使用，再分发时附带该许可并保留声明 “Licensed by NVIDIA Corporation under the NVIDIA Open Model License”。int8 量化与 ONNX 导出由 k2-fsa 完成，KikuCaption 未改动权重。X-ASR（离线与流式）按 Apache-2.0 使用，再分发时附带 Apache-2.0 许可文本与原有声明。TinyASR（INT4 Zipformer，`dkaraush/tinyasr`）按 Apache-2.0 使用；再分发时附带 Apache-2.0 许可文本，并在说明中注明训练数据 YODAS / YODAS2 按 CC BY 3.0 许可（Espnet，含 `cmn`、`ja`、`es-108k` 等分片），保留对数据集作者的署名。
 
+## 本地语音合成模型（不随包发布，在「模型市场」按需下载）
+
+| 组件 | 许可证 | 核对来源 |
+|---|---|---|
+| Supertonic 3 int8（`Supertone/supertonic-3`；k2-fsa 导出，Hugging Face `csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11` 提交 `cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4`：`duration_predictor.int8.onnx`、`text_encoder.int8.onnx`、`vector_estimator.int8.onnx`、`vocoder.int8.onnx`、`tts.json`、`unicode_indexer.bin`、`voice.bin`；本机日语和英语语音合成） | BigScience Open RAIL-M | 官方权重许可证全文见 [`licenses/OpenRAIL-M-Supertonic-3.txt`](licenses/OpenRAIL-M-Supertonic-3.txt)。sherpa 导出仓库里的 `LICENSE` 写成 MIT，与官方权重许可证不一致，本程序按 OpenRAIL-M 处理 |
+
+下载前须在程序里阅读并确认 OpenRAIL-M 全文。Attachment A 的使用限制（含须标明内容为机器生成）适用于本模型的输出；界面把该输出标为「合成语音」。KikuCaption 未改动权重。下载后按固定的 SHA-256 与文件大小校验。本模型不能读中文。
+
 ## 本地翻译模型（不随包发布，在「设置 → API 设置」按需下载）
 
 | 组件 | 许可证 | 核对来源 |

@@ -12,17 +12,44 @@
   const TYPES: MarketType[] = ["all", "asr", "translation", "tts", "other"];
   const TTS_LANGS = ["zh", "ja", "en"];
   const WINDOWS_TTS = "windows-system-voices";
+  const SUPERTONIC = "supertonic-3";
+  const SUPER_LANGS = ["ja", "en"];
 
   let query = $state("");
   let language = $state(untrack(() => filter.language));
   let type = $state<MarketType>(untrack(() => filter.type));
   /** The language checklist of a multilingual model. */
   let picking = $state<{ model: MarketModel; all: string[]; chosen: string[] } | null>(null);
+  let licenseOpen = $state(false);
+  let licenseText = $state("");
+  let licenseModel = $state<MarketModel | null>(null);
 
   const localTranslation = $derived(app.settings?.TranslationEngine === "Local");
-  const windowsTts = $derived(app.settings?.TtsEngine === "Windows");
+  const windowsTts = $derived(
+    app.settings?.TtsEngine === "Windows" || Object.values(models.windowsTts?.engines ?? {}).includes("Windows"),
+  );
+  const ttsModel = $derived(
+    app.settings?.TtsEngine === "TtsModel" || Object.values(models.windowsTts?.engines ?? {}).includes("TtsModel"),
+  );
   const locked = $derived(models.downloading !== null || models.busy);
   let listening = $state("");
+
+  function isWindows(m: MarketModel): boolean {
+    return m.id === WINDOWS_TTS;
+  }
+
+  function isSupertonic(m: MarketModel): boolean {
+    return m.id === SUPERTONIC;
+  }
+
+  function engineFor(code: string): string {
+    const engine = models.windowsTts?.engines?.[code] ?? app.settings?.TtsEngine ?? "Api";
+    return code === "zh" && engine === "TtsModel" ? "Api" : engine;
+  }
+
+  function voiceName(v: { gender: string; index: number }): string {
+    return t(v.gender === "male" ? "Market.Supertonic.Voice.Male" : "Market.Supertonic.Voice.Female", String(v.index));
+  }
 
   // ---- environment facts the market reacts to ---------------------------------------------------
 
@@ -51,7 +78,8 @@
   function inUse(m: MarketModel): boolean {
     if (!m.installed) return false;
     if (m.kind === "translation") return localTranslation;
-    if (m.kind === "tts") return windowsTts && m.id === WINDOWS_TTS;
+    if (isWindows(m)) return windowsTts;
+    if (isSupertonic(m)) return ttsModel;
     const used = usedFor(m);
     return language ? used.includes(language) : used.length > 0;
   }
@@ -59,7 +87,8 @@
   function canSelect(m: MarketModel): boolean {
     if (!m.installed) return false;
     if (m.kind === "translation") return !localTranslation;
-    if (m.kind === "tts") return m.id === WINDOWS_TTS && !windowsTts;
+    if (isWindows(m)) return m.installed && !windowsTts;
+    if (isSupertonic(m)) return m.installed && !ttsModel;
     if (m.kind !== "asr") return false;
     const used = usedFor(m);
     return language ? !used.includes(language) : served(m).some((c) => !used.includes(c));
@@ -73,6 +102,7 @@
   function uninstallBlock(m: MarketModel): string {
     if (m.kind === "vad") return t("Market.Block.Required");
     if (m.kind === "translation" && localTranslation) return t("Market.Block.TranslationInUse");
+    if (isSupertonic(m) && ttsModel) return t("Market.Block.TtsInUse");
     if (app.running) return t("Market.Block.Meeting");
     if (m.inUse) return t("Market.Block.Session");
     return "";
@@ -94,7 +124,8 @@
     const own = (m.helpKey && tOr(m.helpKey)) || localized(m.help);
     if (own) return own;
     if (m.kind === "asr") return t(m.streaming ? "Market.Help.Streaming" : "Market.Help.Asr");
-    if (m.kind === "tts") return t("Market.Help.WindowsTts");
+    if (isWindows(m)) return t("Market.Help.WindowsTts");
+    if (isSupertonic(m)) return t("Models.Supertonic3.Help");
     return t(m.kind === "translation" ? "Market.Help.Translation" : m.kind === "vad" ? "Market.Help.Vad" : m.kind === "speaker" ? "Market.Help.Speaker" : "Market.Help.Other");
   }
 
@@ -190,6 +221,41 @@
     }
   }
 
+  async function listenSupertonic(code: string) {
+    listening = `s-${code}`;
+    try {
+      const id = models.windowsTts?.modelVoices?.[code] ?? models.windowsTts?.supertonicVoices?.[0]?.id;
+      await api.supertonicListen(code, id);
+    } catch (e) {
+      models.error = errorText(e);
+    } finally {
+      listening = "";
+    }
+  }
+
+  async function startDownload(m: MarketModel) {
+    if (isSupertonic(m) && !models.windowsTts?.licenseAck) {
+      licenseModel = m;
+      try {
+        licenseText = await api.ttsLicenseText();
+        licenseOpen = true;
+      } catch (e) {
+        models.error = errorText(e);
+      }
+      return;
+    }
+    void models.download(m);
+  }
+
+  async function confirmLicense() {
+    const m = licenseModel;
+    licenseOpen = false;
+    licenseModel = null;
+    if (!m) return;
+    await models.ackLicense();
+    if (!models.error) void models.download(m);
+  }
+
   async function openSpeech() {
     try {
       await api.openWindowsSpeechSettings();
@@ -240,6 +306,27 @@
     {#if runtimeCheck}<span class:warn={runtimeMissing}>{runtimeMissing ? t("Market.Fact.RuntimeMissing") : t("Market.Fact.RuntimeOk")}</span>{/if}
   </div>
   {#if runtimeMissing}<p class="notice bad small">{t("Market.RuntimeMissing")}</p>{/if}
+  {#if type === "tts" || type === "all"}
+    <div class="voices engines">
+      {#each TTS_LANGS as code (code)}
+        <label class="voice-row">
+          <span>{langName(code)}</span>
+          <select
+            value={engineFor(code)}
+            disabled={locked}
+            onchange={(e) => models.actEngine(code, (e.currentTarget as HTMLSelectElement).value)}
+          >
+            <option value="Api">{t("Voice.TtsEngine.Api")}</option>
+            <option value="Windows">{t("Voice.TtsEngine.Windows")}</option>
+            {#if code !== "zh"}
+              <option value="TtsModel" disabled={!models.windowsTts?.supertonicInstalled}>{t("Voice.TtsEngine.TtsModel")}</option>
+            {/if}
+          </select>
+        </label>
+      {/each}
+    </div>
+    <p class="small muted">{t("Market.Supertonic.NoChinese")}</p>
+  {/if}
 
   <p class="small muted">
     {#if type === "translation"}
@@ -247,7 +334,7 @@
     {:else if type === "other"}
       {t("Market.Hint.Shared")}
     {:else if type === "tts"}
-      {t("Market.Hint.Tts")}
+      {t("Market.Hint.Tts")} {t("Market.TtsEngine.PerLanguage")}
     {:else}
       {language ? t("Market.Hint.Language", langName(language)) : t("Market.Hint.All")} {reason}
     {/if}
@@ -274,8 +361,10 @@
                 {#if current}
                   <span class="chip accent" title={used.length ? t("Market.UsedFor", langList(used)) : ""}>{t("Market.Current")}</span>
                 {/if}
-                {#if m.kind === "tts"}<span class="chip ok">{t("Market.Chip.System")}</span>
+                {#if isWindows(m)}<span class="chip ok">{t("Market.Chip.System")}</span>
+                {:else if isSupertonic(m)}<span class="chip">{t("Market.Chip.Synthetic")}</span>
                 {:else if m.installed}<span class="chip ok">{t("Market.Chip.Installed")}</span>{/if}
+                {#if isSupertonic(m) && m.installed}<span class="chip ok">{t("Market.Chip.Installed")}</span>{/if}
                 {#if recommended.has(m.id)}<span class="chip ok" title={reason}>{t("Models.Picker.RecommendedTag")}</span>{/if}
                 {#if m.updateAvailable}<span class="chip warn">{t("Models.UpdateAvailable")}</span>{/if}
                 {#if m.needsNewerApp}<span class="chip warn" title={newerTip(m)}>{t("Market.Chip.NeedsNewer")}</span>{/if}
@@ -307,7 +396,7 @@
                   </div>
                 {:else}
                   {#if !m.needsNewerApp && lowDisk(m)}<p class="small remedy">{t("Market.LowDisk")}</p>{/if}
-                  {#if m.kind === "tts"}
+                  {#if isWindows(m)}
                     {#if !m.installed}
                       <p class="small muted">{t("Market.WindowsTts.None")}</p>
                     {:else}
@@ -335,12 +424,31 @@
                       </div>
                       <p class="small muted">{t("Market.WindowsTts.PipelineOnly")}</p>
                     {/if}
+                  {:else if isSupertonic(m)}
+                    <p class="small muted">{t("Market.Supertonic.NoChinese")}</p>
+                    {#if m.installed}
+                      <div class="voices">
+                        {#each SUPER_LANGS as code (code)}
+                          <label class="voice-row">
+                            <span>{langName(code)}</span>
+                            <select
+                              value={models.windowsTts?.modelVoices?.[code] ?? models.windowsTts?.supertonicVoices?.[0]?.id ?? "0"}
+                              onchange={(e) => models.actModelVoice(code, (e.currentTarget as HTMLSelectElement).value)}
+                            >
+                              {#each models.windowsTts?.supertonicVoices ?? [] as v (v.id)}<option value={v.id}>{voiceName(v)}</option>{/each}
+                            </select>
+                            <button disabled={!!listening} onclick={() => listenSupertonic(code)}>{listening === `s-${code}` ? t("Market.WindowsTts.Listening") : t("Voice.Test")}</button>
+                          </label>
+                        {/each}
+                      </div>
+                    {/if}
+                    <p class="small muted">{t("Market.WindowsTts.PipelineOnly")}</p>
                   {/if}
                   <div class="actions">
                     {#if m.needsNewerApp}
                       <span class="small muted">{newerTip(m)}</span>
-                    {:else if m.kind === "tts"}
-                      {#if windowsTts}
+                    {:else if isWindows(m)}
+                      {#if windowsTts || ttsModel}
                         <button disabled={locked} onclick={() => models.useCloudTts()}>{t("Market.WindowsTts.UseCloud")}</button>
                       {/if}
                       <span class="spacer"></span>
@@ -349,14 +457,17 @@
                       {/if}
                     {:else if !m.installed}
                       <span class="spacer"></span>
-                      <button class="primary" disabled={locked || lowDisk(m)} onclick={() => models.download(m)}>{t("Market.Action.Download")}</button>
+                      <button class="primary" disabled={locked || lowDisk(m)} onclick={() => startDownload(m)}>{t("Market.Action.Download")}</button>
                     {:else}
                       <span title={block}>
                         <button class="danger" class:blocked={!!block} disabled={!!block || locked} title={block} onclick={() => models.uninstall(m)}>{t("Market.Action.Uninstall")}</button>
                       </span>
                       <span class="spacer"></span>
                       {#if m.updateAvailable}
-                        <button disabled={locked || lowDisk(m)} title={t("Models.Update.Tip")} onclick={() => models.download(m)}>{t("Market.Action.Update")}</button>
+                        <button disabled={locked || lowDisk(m)} title={t("Models.Update.Tip")} onclick={() => startDownload(m)}>{t("Market.Action.Update")}</button>
+                      {/if}
+                      {#if isSupertonic(m) && (windowsTts || ttsModel)}
+                        <button disabled={locked} onclick={() => models.useCloudTts()}>{t("Market.WindowsTts.UseCloud")}</button>
                       {/if}
                       {#if canSelect(m)}
                         <button class="primary" disabled={locked} title={m.kind === "translation" ? t("Market.SelectTranslation") : ""} onclick={() => select(m)}>{t("Market.Action.Select")}</button>
@@ -381,6 +492,17 @@
     {/each}
   </div>
 </Modal>
+
+{#if licenseOpen}
+  <Modal title={t("Market.Supertonic.LicenseTitle")} width={720} onclose={() => (licenseOpen = false)}>
+    <p class="small muted">{t("Market.Supertonic.LicenseHint")}</p>
+    <pre class="license">{licenseText}</pre>
+    {#snippet actions()}
+      <button onclick={() => (licenseOpen = false)}>{t("Common.Cancel")}</button>
+      <button class="primary" onclick={confirmLicense}>{t("Market.Supertonic.LicenseAck")}</button>
+    {/snippet}
+  </Modal>
+{/if}
 
 {#if picking}
   <Modal title={t("Market.Pick.Title", modelName(picking.model))} width={480} onclose={() => (picking = null)}>
@@ -590,6 +712,9 @@
     display: grid;
     gap: 6px;
   }
+  .engines {
+    margin: 4px 0 8px;
+  }
   .voice-row {
     display: flex;
     align-items: center;
@@ -602,5 +727,16 @@
   }
   .voice-row .warn {
     color: var(--warn);
+  }
+  .license {
+    max-height: min(50vh, 420px);
+    overflow: auto;
+    white-space: pre-wrap;
+    font-size: 12px;
+    line-height: 1.45;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface-2);
   }
 </style>

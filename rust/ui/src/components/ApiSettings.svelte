@@ -45,7 +45,11 @@
     return all.find((m) => m.installed) ?? all[0];
   });
   const localEngine = $derived(app.settings?.TranslationEngine === "Local");
-  const windowsTts = $derived(app.settings?.TtsEngine === "Windows" || app.settings?.TtsEngine === "TtsModel");
+  const windowsTts = $derived(
+    app.settings?.TtsEngine === "Windows" ||
+      app.settings?.TtsEngine === "TtsModel" ||
+      Object.values(app.settings?.TtsEngines ?? {}).some((e) => e === "Windows" || e === "TtsModel"),
+  );
 
   onMount(() => {
     load();

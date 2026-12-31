@@ -22,6 +22,8 @@
 //! silero_vad.onnx
 //! speaker/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx
 //! m2m100-418m-int8/{encoder,decoder}.int8.onnx, tokenizer.json
+//! sherpa-onnx-supertonic-3-tts-int8/{duration_predictor,text_encoder,vector_estimator,vocoder}.int8.onnx,
+//!   tts.json, unicode_indexer.bin, voice.bin
 //! ```
 //!
 //! Each recognition model lists the caption languages it serves. Japanese, English and Chinese
@@ -65,6 +67,8 @@ pub const SILERO_VAD: &str = "silero-vad";
 pub const SPEAKER_CAMPPLUS: &str = "speaker-campplus";
 /// Catalog id of M2M100-418M (ONNX int8 encoder + merged quantized decoder) for local translation.
 pub const M2M100_418M: &str = "m2m100-418m";
+/// Catalog id of Supertonic 3 (int8) for local Japanese and English speech synthesis.
+pub const SUPERTONIC_3: &str = "supertonic-3";
 /// Catalog id of TinyASR Japanese (`models/ja.tzf.gz`, INT4 Zipformer).
 pub const TINYASR_JA: &str = "tinyasr-ja";
 /// Catalog id of TinyASR English and Russian (`models/en-ru-uk.tzf.gz`, INT4 Zipformer; FLEURS
@@ -94,6 +98,8 @@ const SHERPA_RELEASES: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/do
 const M2M100_BASE: &str = "https://huggingface.co/Xenova/m2m100_418M/resolve/9c374f0b7aca709787cea97b047bfbbd1559d177";
 /// TelegramMessenger/TinyASR on Hugging Face, pinned to one commit (Dec 2026 release).
 const TINYASR_BASE: &str = "https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239/models";
+/// Hugging Face copy of the sherpa-onnx Supertonic 3 int8 export, pinned to one commit.
+const SUPERTONIC_3_BASE: &str = "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/resolve/cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4";
 
 pub use kiku_core::LocalModelType;
 
@@ -108,6 +114,8 @@ pub enum ComponentKind {
     /// Local translation model (M2M100). Downloaded from the translation settings, not the
     /// environment page's recognition-model list.
     TranslationModel,
+    /// Local speech synthesis model (Supertonic). Japanese and English only.
+    TtsModel,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -581,6 +589,33 @@ impl ModelCatalogEntry {
         }
     }
 
+    pub fn supertonic_3() -> Self {
+        let file = |name: &str, sha256: &str, size: u64| ComponentFile::new(name, format!("{SUPERTONIC_3_BASE}/{name}"), sha256, size);
+        Self {
+            component_id: SUPERTONIC_3.into(),
+            kind: ComponentKind::TtsModel,
+            name_key: "Models.Supertonic3".into(),
+            install_dir: "sherpa-onnx-supertonic-3-tts-int8".into(),
+            model_type: None,
+            language: None,
+            languages: codes(&["ja", "en"]),
+            family: "supertonic".into(),
+            streaming: false,
+            size_label: "129MB".into(),
+            speed: "medium".into(),
+            files: vec![
+                file("duration_predictor.int8.onnx", "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db", 3_700_147),
+                file("text_encoder.int8.onnx", "c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff", 36_416_150),
+                file("vector_estimator.int8.onnx", "20cd86fa5c6effedfda0e7cffe5b0569ca401c440a0c3a1d72bf39286c0db3fd", 78_400_833),
+                file("vocoder.int8.onnx", "e923d60f53f95eb1ce235f1dc33ec56d9c057823c96fa6f8acf98f32b0da6152", 25_991_073),
+                file("tts.json", "42078d3aef1cd43ab43021f3c54f47d2d75ceb4e75f627f118890128b06a0d09", 8_253),
+                file("unicode_indexer.bin", "8402ca48e5189a8950138580b0fff64db6f072f24ac07cd54ba8b2fbb9883b30", 262_144),
+                file("voice.bin", "67d5209b0ee8ce6c74105ffbe12fe6a7628aea3b4ba2fcb308a4a67938a93ce8", 517_168),
+            ],
+            archive: None,
+        }
+    }
+
     pub fn speaker_campplus() -> Self {
         Self {
             component_id: SPEAKER_CAMPPLUS.into(),
@@ -675,7 +710,12 @@ impl ModelCatalog {
             ModelCatalogEntry::tinyasr_zh(),
         ];
         entries.extend(engines::added_entries());
-        entries.extend([ModelCatalogEntry::silero_vad(), ModelCatalogEntry::speaker_campplus(), ModelCatalogEntry::m2m100_418m()]);
+        entries.extend([
+            ModelCatalogEntry::silero_vad(),
+            ModelCatalogEntry::speaker_campplus(),
+            ModelCatalogEntry::m2m100_418m(),
+            ModelCatalogEntry::supertonic_3(),
+        ]);
         entries
     }
 
@@ -821,7 +861,7 @@ mod tests {
         let ids: Vec<String> = ModelCatalog::entries().into_iter().map(|e| e.component_id).collect();
         assert_eq!(ids.iter().collect::<std::collections::HashSet<_>>().len(), ids.len(), "ids are unique");
         assert_eq!(
-            [&ids[..9], &ids[ids.len() - 3..]].concat(),
+            [&ids[..9], &ids[ids.len() - 4..]].concat(),
             [
                 PARAKEET_JA,
                 NEMOTRON_JA,
@@ -835,6 +875,7 @@ mod tests {
                 SILERO_VAD,
                 SPEAKER_CAMPPLUS,
                 M2M100_418M,
+                SUPERTONIC_3,
             ]
         );
         for entry in ModelCatalog::entries() {
@@ -898,6 +939,14 @@ mod tests {
         assert_eq!(ModelCatalogEntry::nemotron_ja().download_bytes(), ModelCatalogEntry::nemotron_ja().total_bytes());
         assert_eq!(ModelCatalogEntry::m2m100_418m().total_bytes(), 284_068_198 + 344_128_178 + 7_988_527);
         assert_eq!(ModelCatalogEntry::m2m100_418m().kind, ComponentKind::TranslationModel);
+        let tts = ModelCatalogEntry::supertonic_3();
+        assert_eq!(tts.kind, ComponentKind::TtsModel);
+        assert_eq!(tts.component_id, SUPERTONIC_3);
+        assert_eq!(tts.languages, ["ja", "en"]);
+        assert!(!tts.languages.iter().any(|l| l == "zh"));
+        assert_eq!(tts.files.len(), 7);
+        assert!(tts.files.iter().all(|f| f.url.contains("cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4")));
+        assert_eq!(tts.total_bytes(), 3_700_147 + 36_416_150 + 78_400_833 + 25_991_073 + 8_253 + 262_144 + 517_168);
         assert!(ModelCatalogEntry::m2m100_418m().files[0].url.contains("/onnx/encoder_model_int8.onnx"));
         assert!(ModelCatalogEntry::m2m100_418m().files[1].url.contains("/onnx/decoder_model_merged_quantized.onnx"));
         let offline = ModelCatalogEntry::xasr_zh();

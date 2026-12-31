@@ -76,8 +76,10 @@
   }
 
   const localTranslation = $derived(app.settings?.TranslationEngine === "Local");
-  const localTts = $derived(app.settings?.TtsEngine === "Windows" || app.settings?.TtsEngine === "TtsModel");
+  const windowsTtsOn = $derived(app.settings?.TtsEngine === "Windows" || Object.values(app.settings?.TtsEngines ?? {}).includes("Windows"));
+  const ttsModelOn = $derived(app.settings?.TtsEngine === "TtsModel" || Object.values(app.settings?.TtsEngines ?? {}).includes("TtsModel"));
   const windowsTts = $derived(models.models.find((m) => m.id === "windows-system-voices"));
+  const supertonic = $derived(models.models.find((m) => m.id === "supertonic-3" && m.installed));
   /** One row per model in use, with every language that uses it. */
   const captionRows = $derived(groupByModel(models.available));
   const translations = $derived(models.models.filter((m) => m.kind === "translation" && m.installed));
@@ -254,8 +256,11 @@
     {#each translations as m (m.id)}
       {@render currentRow(t("Market.Row.Translation"), m, localTranslation ? "" : t("Market.Row.TranslationIdle"), { type: "translation" })}
     {/each}
-    {#if localTts}
+    {#if windowsTtsOn}
       {@render currentRow(t("Market.Kind.Tts"), windowsTts, "", { type: "tts" })}
+    {/if}
+    {#if supertonic}
+      {@render currentRow(t("Models.Supertonic3"), supertonic, ttsModelOn ? t("Market.Chip.Synthetic") : t("Market.Row.TtsIdle"), { type: "tts" })}
     {/if}
     {#each SHARED as s (s.kind)}
       {@render currentRow(t(s.key), sharedModel(s.kind), "", { type: "other" })}

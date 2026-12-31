@@ -44,8 +44,13 @@ export interface Settings {
   TranslationEngine: string;
   /** `Api` (cloud TTS), `Windows` (system voices) or `TtsModel` (a downloaded local model). */
   TtsEngine: string;
+  TtsModelVoices?: Record<string, string>;
+  /** Per-language speech engine. Empty follows `TtsEngine`. */
+  TtsEngines?: Record<string, string>;
   /** Chosen system or local TTS voice per language. */
   TtsVoices?: Record<string, string>;
+  /** The user confirmed the Supertonic OpenRAIL-M terms. */
+  TtsLicenseAck?: boolean;
   SentenceSplitEnabled: boolean;
   SubtitleFontSize: number;
   SubtitleOpacity: number;
@@ -711,10 +716,18 @@ export const api = {
   voiceTest: (text?: string | null) => invoke<void>("voice_test", { text: text ?? null }),
   windowsTtsStatus: () => invoke<WindowsTtsStatus>("windows_tts_status"),
   selectTtsEngine: (engine: string) => invoke<WindowsTtsStatus>("select_tts_engine", { engine }),
+  selectTtsForLanguage: (language: string, engine: string) =>
+    invoke<WindowsTtsStatus>("select_tts_for_language", { language, engine }),
   setTtsVoice: (language: string, voiceId: string) => invoke<WindowsTtsStatus>("set_tts_voice", { language, voiceId }),
   /** Plays one preview sentence on the monitor / speakers. Call only from a click. */
   windowsTtsListen: (language: string, voiceId?: string | null) =>
     invoke<void>("windows_tts_listen", { language, voiceId: voiceId ?? null }),
+  setTtsModelVoice: (language: string, voiceId: string) =>
+    invoke<WindowsTtsStatus>("set_tts_model_voice", { language, voiceId }),
+  supertonicListen: (language: string, voiceId?: string | null) =>
+    invoke<void>("supertonic_listen", { language, voiceId: voiceId ?? null }),
+  ackTtsLicense: () => invoke<WindowsTtsStatus>("ack_tts_license"),
+  ttsLicenseText: () => invoke<string>("tts_license_text"),
   openWindowsSpeechSettings: () => invoke<void>("open_windows_speech_settings"),
 };
 
@@ -726,6 +739,13 @@ export interface SystemVoice {
   source: "winRt" | "sapi";
 }
 
+export interface SupertonicVoice {
+  id: string;
+  sid: number;
+  gender: string;
+  index: number;
+}
+
 export interface WindowsTtsStatus {
   available: boolean;
   reason: string | null;
@@ -734,6 +754,11 @@ export interface WindowsTtsStatus {
   languages: string[];
   chosen: Record<string, string>;
   missing: string[];
+  modelVoices: Record<string, string>;
+  engines: Record<string, string>;
+  licenseAck: boolean;
+  supertonicInstalled: boolean;
+  supertonicVoices: SupertonicVoice[];
 }
 
 /** A caption line reassigned (`speaker`) or deleted by hand. */

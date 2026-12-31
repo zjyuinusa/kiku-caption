@@ -10,6 +10,9 @@
 # Windows uses the "MT" (static CRT) build: its sherpa-onnx-c-api.dll depends only on
 # onnxruntime.dll and system DLLs, so no Visual C++ redistributable is needed. The archive is
 # verified against its SHA-256 and then deleted; only the runtime libraries are kept.
+#
+# Packages include TTS (no `-no-tts` in the name). Captions, VAD and speaker labels keep working;
+# an older no-tts library of the same version still loads, but creating a TTS engine returns NULL.
 set -euo pipefail
 
 version="2.0.4"
@@ -29,20 +32,20 @@ fi
 # name|sha256|files to keep (globs relative to the archive's lib/ directory)
 case "$platform" in
   win-x64)
-    name="sherpa-onnx-v$version-win-x64-shared-MT-Release-no-tts-lib"
-    sha="cb82aa455d4058ab68b64ba0db79f35aabc407c93b679608116555ea1b6a18ae"
+    name="sherpa-onnx-v$version-win-x64-shared-MT-Release-lib"
+    sha="895a0160132486804490370626028fc97eac9c2fa3fcf6284b838ebbe4d15050"
     keep=("sherpa-onnx-c-api.dll" "onnxruntime.dll") ;;
   linux-x64)
-    name="sherpa-onnx-v$version-linux-x64-shared-no-tts-lib"
-    sha="dcf27991f0c4becbc631087df6bb7459ebd9a87cbf7d92d5fbd4c77a7ba61293"
+    name="sherpa-onnx-v$version-linux-x64-shared-lib"
+    sha="aa6c181dc00285bb56ad0c9d7dcce77e536d44e265f96cb87da29cc8761ab242"
     keep=("libsherpa-onnx-c-api.so" "libonnxruntime*.so*") ;;
   osx-arm64)
-    name="sherpa-onnx-v$version-osx-arm64-shared-no-tts-lib"
-    sha="2862e2cbd00c5a94e1a939b48f56b9d15f3a7361535e63deb92937d1928539b5"
+    name="sherpa-onnx-v$version-osx-arm64-shared-lib"
+    sha="9a4eed2cc5315d1de1edd5bba8c826605f1c2e319410c50c900f1b5df172751c"
     keep=("libsherpa-onnx-c-api.dylib" "libonnxruntime*.dylib") ;;
   osx-x64)
-    name="sherpa-onnx-v$version-osx-x64-shared-no-tts-lib"
-    sha="103ce1db60b4e30a4b2c52a9c852f8fb3c3376ebe808eff69f6063cd2bc377a4"
+    name="sherpa-onnx-v$version-osx-x64-shared-lib"
+    sha="eeec93f462987619adfa83799fecf81c7a919566909948f2bbfc241fba706397"
     keep=("libsherpa-onnx-c-api.dylib" "libonnxruntime*.dylib") ;;
   *) echo "unknown platform '$platform' (win-x64, linux-x64, osx-arm64, osx-x64)" >&2; exit 1 ;;
 esac

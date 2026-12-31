@@ -76,6 +76,14 @@ pub struct UserSettings {
     /// The system or local TTS voice chosen per language (`zh` → voice id). Empty uses the first
     /// installed voice of that language. Older files have no entry.
     pub tts_voices: BTreeMap<String, String>,
+    /// The Supertonic voice chosen per language (`ja` → speaker id `0`–`9`). Kept apart from
+    /// [`Self::tts_voices`], so switching engines loses neither choice.
+    pub tts_model_voices: BTreeMap<String, String>,
+    /// Per-language speech engine (`zh` → `Api` / `Windows` / `TtsModel`). Empty means follow
+    /// [`Self::tts_engine`], so older files keep loading unchanged.
+    pub tts_engines: BTreeMap<String, String>,
+    /// The user confirmed the Supertonic OpenRAIL-M terms before the first download.
+    pub tts_license_ack: bool,
     /// Cut long speech into caption-sized pieces at breathing pauses (`kiku_speech::split`).
     /// Off, a caption waits for the speaker to pause. Missing from older files: on.
     pub sentence_split_enabled: bool,
@@ -204,6 +212,9 @@ impl Default for UserSettings {
             translation_engine: "Api".into(),
             tts_engine: "Api".into(),
             tts_voices: BTreeMap::new(),
+            tts_model_voices: BTreeMap::new(),
+            tts_engines: BTreeMap::new(),
+            tts_license_ack: false,
             sentence_split_enabled: true,
             translation_model: String::new(),
             translation_api_version: String::new(),
@@ -269,19 +280,33 @@ impl UserSettings {
         self.translation_engine.eq_ignore_ascii_case("Local")
     }
 
-    /// Windows system voices for push-to-talk synthesis.
-    pub fn uses_windows_tts(&self) -> bool {
-        self.tts_engine.eq_ignore_ascii_case("Windows")
+    /// The engine stored for `language`, or [`Self::tts_engine`] when the map has no entry.
+    pub fn tts_engine_for(&self, language: &str) -> &str {
+        let key = kiku_core::language_tag(language);
+        self.tts_engines.get(&key).map(String::as_str).unwrap_or(self.tts_engine.as_str())
     }
 
-    /// A downloaded local TTS model (reserved for the next engine).
+    /// Windows system voices for at least one push-to-talk language.
+    pub fn uses_windows_tts(&self) -> bool {
+        self.tts_engine.eq_ignore_ascii_case("Windows")
+            || self.tts_engines.values().any(|e| e.eq_ignore_ascii_case("Windows"))
+    }
+
+    /// A downloaded local TTS model for at least one language.
     pub fn uses_tts_model(&self) -> bool {
         self.tts_engine.eq_ignore_ascii_case("TtsModel")
+            || self.tts_engines.values().any(|e| e.eq_ignore_ascii_case("TtsModel"))
     }
 
     /// On-device synthesis: Windows voices or a local TTS model. Cloud TTS is not used.
     pub fn uses_local_tts(&self) -> bool {
         self.uses_windows_tts() || self.uses_tts_model()
+    }
+
+    /// True when `language` uses a local engine (Windows or the downloaded model).
+    pub fn uses_local_tts_for(&self, language: &str) -> bool {
+        let engine = self.tts_engine_for(language);
+        engine.eq_ignore_ascii_case("Windows") || engine.eq_ignore_ascii_case("TtsModel")
     }
 
     /// The stored voice id for a language, if the user picked one.
@@ -358,6 +383,47 @@ impl UserSettings {
                 (kiku_core::VOICE_TARGET_LANGUAGES.contains(&language.as_str()) && !id.is_empty()).then_some((language, id))
             })
             .collect();
+        self.tts_model_voices = std::mem::take(&mut self.tts_model_voices)
+            .into_iter()
+            .map(|(language, id)| (kiku_core::language_tag(language.trim()), id.trim().to_string()))
+            .filter(|(language, id)| matches!(language.as_str(), "ja" | "en") && id.parse::<u8>().is_ok_and(|sid| sid < 10))
+            .collect();
+        self.tts_engines = std::mem::take(&mut self.tts_engines)
+            .into_iter()
+            .filter_map(|(language, engine)| {
+                let language = kiku_core::language_tag(language.trim());
+                let engine = if engine.eq_ignore_ascii_case("Windows") {
+                    "Windows"
+                } else if engine.eq_ignore_ascii_case("TtsModel") {
+                    "TtsModel"
+                } else if engine.eq_ignore_ascii_case("Api") {
+                    "Api"
+                } else {
+                    return None;
+                };
+                if language == "zh" && engine == "TtsModel" {
+                    return None;
+                }
+                kiku_core::VOICE_TARGET_LANGUAGES.contains(&language.as_str()).then_some((language, engine.into()))
+            })
+            .collect();
+        if self.tts_engine == "TtsModel" && self.tts_engines.is_empty() {
+            self.tts_engines.insert("ja".into(), "TtsModel".into());
+            self.tts_engines.insert("en".into(), "TtsModel".into());
+            self.tts_engines.insert("zh".into(), "Api".into());
+        }
+        if self.tts_engines.values().any(|e| e == "TtsModel") && !self.tts_engines.contains_key("zh") {
+            self.tts_engines.insert("zh".into(), "Api".into());
+        }
+        if !self.tts_engines.is_empty() {
+            self.tts_engine = if self.tts_engines.values().any(|e| e == "TtsModel") {
+                "TtsModel".into()
+            } else if self.tts_engines.values().any(|e| e == "Windows") {
+                "Windows".into()
+            } else {
+                "Api".into()
+            };
+        }
         self.local_models = std::mem::take(&mut self.local_models)
             .into_iter()
             .filter_map(|(language, id)| {
@@ -918,6 +984,24 @@ mod tests {
         model.normalize();
         assert_eq!(model.tts_engine, "TtsModel");
         assert!(model.uses_tts_model() && model.uses_local_tts() && !model.uses_windows_tts());
+        assert_eq!(model.tts_engine_for("ja"), "TtsModel");
+        assert_eq!(model.tts_engine_for("zh"), "Api");
+
+        let mut mixed = UserSettings::default();
+        mixed.tts_engines.insert("ja".into(), "TtsModel".into());
+        mixed.tts_engines.insert("en".into(), "TtsModel".into());
+        mixed.tts_engines.insert("zh".into(), "TtsModel".into());
+        mixed.normalize();
+        assert_eq!(mixed.tts_engine_for("zh"), "Api");
+        assert_eq!(mixed.tts_engine_for("ja"), "TtsModel");
+
+        mixed.tts_voices.insert("ja".into(), "Haruka".into());
+        for (language, id) in [("ja-JP", "7"), ("en", "10"), ("zh", "1")] {
+            mixed.tts_model_voices.insert(language.into(), id.into());
+        }
+        mixed.normalize();
+        assert_eq!(mixed.tts_model_voices, BTreeMap::from([("ja".to_string(), "7".to_string())]));
+        assert_eq!(mixed.tts_voice_choice("ja"), Some("Haruka"), "the Windows choice is kept");
     }
 
     #[test]

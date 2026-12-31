@@ -1432,6 +1432,81 @@
           "bytes": 7988527
         }
       ]
+    },
+    {
+      "id": "supertonic-3",
+      "family": "Supertonic",
+      "kind": "tts",
+      "engine": "Supertonic",
+      "languages": [
+        "ja",
+        "en"
+      ],
+      "streaming": false,
+      "sizeLabel": "129MB",
+      "speed": "medium",
+      "recommendFor": "standard",
+      "tags": [
+        "tts",
+        "supertonic",
+        "openrail"
+      ],
+      "revision": "cca5a0e6c96e",
+      "minAppVersion": "0.0.1",
+      "name": {
+        "zh": "Supertonic 3",
+        "en": "Supertonic 3",
+        "ja": "Supertonic 3"
+      },
+      "help": {
+        "zh": "在本机把日语和英语读成语音。没有中文。输出是合成语音。",
+        "en": "Reads Japanese and English on this PC. No Chinese. The output is synthetic speech.",
+        "ja": "この PC で日本語と英語を読み上げます。中国語はありません。出力は合成音声です。"
+      },
+      "files": [
+        {
+          "name": "duration_predictor.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/resolve/cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4/duration_predictor.int8.onnx",
+          "sha256": "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db",
+          "bytes": 3700147
+        },
+        {
+          "name": "text_encoder.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/resolve/cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4/text_encoder.int8.onnx",
+          "sha256": "c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff",
+          "bytes": 36416150
+        },
+        {
+          "name": "vector_estimator.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/resolve/cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4/vector_estimator.int8.onnx",
+          "sha256": "20cd86fa5c6effedfda0e7cffe5b0569ca401c440a0c3a1d72bf39286c0db3fd",
+          "bytes": 78400833
+        },
+        {
+          "name": "vocoder.int8.onnx",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/resolve/cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4/vocoder.int8.onnx",
+          "sha256": "e923d60f53f95eb1ce235f1dc33ec56d9c057823c96fa6f8acf98f32b0da6152",
+          "bytes": 25991073
+        },
+        {
+          "name": "tts.json",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/resolve/cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4/tts.json",
+          "sha256": "42078d3aef1cd43ab43021f3c54f47d2d75ceb4e75f627f118890128b06a0d09",
+          "bytes": 8253
+        },
+        {
+          "name": "unicode_indexer.bin",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/resolve/cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4/unicode_indexer.bin",
+          "sha256": "8402ca48e5189a8950138580b0fff64db6f072f24ac07cd54ba8b2fbb9883b30",
+          "bytes": 262144
+        },
+        {
+          "name": "voice.bin",
+          "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/resolve/cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4/voice.bin",
+          "sha256": "67d5209b0ee8ce6c74105ffbe12fe6a7628aea3b4ba2fcb308a4a67938a93ce8",
+          "bytes": 517168
+        }
+      ]
     }
   ]
 }

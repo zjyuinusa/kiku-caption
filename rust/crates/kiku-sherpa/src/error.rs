@@ -30,6 +30,11 @@ pub enum SherpaError {
     DecodeFailed(String),
     #[error("speaker embedding failed: {0}")]
     EmbeddingFailed(String),
+    /// The loaded library is the no-TTS build: `SherpaOnnxCreateOfflineTts` returned NULL.
+    #[error("{0}")]
+    TtsUnavailable(String),
+    #[error("speech synthesis failed: {0}")]
+    TtsFailed(String),
 }
 
 impl SherpaError {
@@ -43,6 +48,8 @@ impl SherpaError {
             Self::InvalidInput(_) => "invalid_input",
             Self::DecodeFailed(_) => "decode_failed",
             Self::EmbeddingFailed(_) => "embedding_failed",
+            Self::TtsUnavailable(_) => "tts_unavailable",
+            Self::TtsFailed(_) => "tts_failed",
         }
     }
 }
@@ -90,6 +97,8 @@ mod tests {
             (SherpaError::InvalidInput("i".into()), "invalid_input"),
             (SherpaError::DecodeFailed("d".into()), "decode_failed"),
             (SherpaError::EmbeddingFailed("e".into()), "embedding_failed"),
+            (SherpaError::TtsUnavailable("t".into()), "tts_unavailable"),
+            (SherpaError::TtsFailed("t".into()), "tts_failed"),
         ];
         for (error, code) in cases {
             let message = error.to_string();

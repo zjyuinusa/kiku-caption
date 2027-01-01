@@ -325,7 +325,7 @@
   }
   .check-row {
     display: grid;
-    grid-template-columns: 76px 1fr;
+    grid-template-columns: 88px 1fr;
     gap: 12px;
     padding: 10px 16px;
     border-bottom: 1px solid var(--line);

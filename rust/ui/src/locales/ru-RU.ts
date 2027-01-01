@@ -674,7 +674,7 @@ const strings: Record<string, string> = {
   "Env.Copied": "Диагностика скопирована (без ключей и текста субтитров).",
   "Env.CopyFailed": "Не удалось скопировать диагностику, повторите.",
   "Env.Status.Ok": "ОК",
-  "Env.Status.Warning": "Предупреждение",
+  "Env.Status.Warning": "Внимание",
   "Env.Status.Missing": "Отсутствует",
   "Env.Status.Error": "Ошибка",
   "Env.Dep.SherpaRuntime": "Среда выполнения sherpa-onnx",

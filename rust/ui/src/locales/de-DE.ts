@@ -43,7 +43,7 @@ const strings: Record<string, string> = {
   "Market.Type.all": "Alle",
   "Market.Type.asr": "Untertitel",
   "Market.Type.translation": "Übersetzung",
-  "Market.Type.tts": "Sprache",
+  "Market.Type.tts": "Sprachausgabe",
   "Market.Type.other": "Sonstiges",
   "Market.Hint.All": "Nach einem Download erscheint die Sprache unter Sprache auf der Startseite.",
   "Market.Why.strong": "Dieser PC hat {0} Kerne und eignet sich für die schwereren Modelle mit Empfohlen.",

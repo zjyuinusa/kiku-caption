@@ -269,6 +269,7 @@ pub(crate) fn save_api_features(state: State<AppState>, primary_provider_id: Str
         fs.model = fs.model.trim().to_string();
         fs.voice = fs.voice.trim().to_string();
         fs.protocol = fs.protocol.trim().to_string();
+        fs.language = fs.language.trim().to_string();
         fs.max_concurrency = fs.max_concurrency.clamp(1, 8);
     }
     if !primary_provider_id.is_empty() {
@@ -363,7 +364,7 @@ async fn run_basic_feature(state: &AppState, feature: Feature) -> Res<FeatureTes
     match feature {
         Feature::Asr if crate::state::asr_streaming(&s) => {
             let asr = kiku_ai::RealtimeAsr::new(shared, keys);
-            let report = kiku_ai::test_realtime_asr(&asr, &s.recognition_language).await.map_err(|e| {
+            let report = kiku_ai::test_realtime_asr(&asr, &s.api_asr_language()).await.map_err(|e| {
                 tracing::warn!(feature = feature.as_str(), code = %e.code, "streaming ASR test failed");
                 stream_test_code(&e.code).to_string()
             })?;
@@ -380,7 +381,12 @@ async fn run_basic_feature(state: &AppState, feature: Feature) -> Res<FeatureTes
         }
         Feature::Asr => {
             let transcriber = ApiSegmentTranscriber::new(shared, keys);
-            let report = kiku_ai::test_asr_api(&transcriber, &s.recognition_language).await.map_err(code)?;
+            if s.asr_language_missing() {
+                return Err("这种识别方式必须指定语言。请先选择识别语言。".into());
+            }
+            let language = s.api_asr_language();
+            let language = if language.is_empty() { "auto" } else { language.as_str() };
+            let report = kiku_ai::test_asr_api(&transcriber, language).await.map_err(code)?;
             Ok(text_result(if report.transcript_chars == 0 {
                 String::new()
             } else {
@@ -524,7 +530,7 @@ async fn test_azure_speech_translation(
         state.machine.is_busy(),
         session_language.as_deref(),
         s.caption_mode,
-        &s.recognition_language,
+        &s.api_asr_language(),
         &s.local_recognition_language,
     );
     let target = kiku_core::resolve_voice_target(&s.voice_target_language, &meeting).to_string();

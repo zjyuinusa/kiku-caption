@@ -82,6 +82,7 @@ export interface Settings {
   VoicePreRollMs: number;
   VoiceMinHoldMs: number;
   VoiceMaxHoldSeconds: number;
+  ApiFeatures?: ApiFeatures;
   [key: string]: unknown;
 }
 
@@ -381,6 +382,8 @@ export interface FeatureSettings {
   Protocol: string;
   Voice: string;
   MaxConcurrency: number;
+  /** ASR language for a protocol that cannot detect one. Empty until the user picks. */
+  Language?: string;
 }
 
 export type FeatureKey = "asr" | "translation" | "summary" | "tts" | "speech-translation";
@@ -413,6 +416,26 @@ export const STREAMING_ASR_PROTOCOLS = ["qwen-asr-realtime"];
 export const isStreamingAsr = (p: string) => STREAMING_ASR_PROTOCOLS.indexOf(p) >= 0;
 /** ASR protocols that cannot pass the dictionary to the recognizer. */
 export const NO_HINT_PROTOCOLS: string[] = ["azure-short-audio", "qwen-asr-realtime"];
+/** ASR protocols that cannot detect the spoken language. */
+export const LANGUAGE_REQUIRED_PROTOCOLS: string[] = ["azure-short-audio"];
+export const protocolNeedsLanguage = (p: string) => LANGUAGE_REQUIRED_PROTOCOLS.indexOf(p) >= 0;
+/** Languages Azure short audio can take (the locales `azure_locale` maps). */
+export const AZURE_SHORT_AUDIO_LANGUAGES = [
+  "ja", "en", "zh", "zh-TW", "yue", "ko", "fr", "de", "es", "it", "pt", "ru", "vi", "th", "id", "hi", "ar", "tr",
+] as const;
+
+/** Language cloud captions send. Auto, unless the selected protocol cannot detect language. */
+export function apiAsrLanguage(s: Settings | null | undefined): string {
+  const asr = s?.ApiFeatures?.Asr;
+  if (asr && protocolNeedsLanguage(asr.Protocol || "")) return (asr.Language || "").trim();
+  return "auto";
+}
+
+export function asrLanguageMissing(s: Settings | null | undefined): boolean {
+  const asr = s?.ApiFeatures?.Asr;
+  return !!asr && protocolNeedsLanguage(asr.Protocol || "") && !(asr.Language || "").trim();
+}
+
 /** Only an Azure Speech provider speaks these (and it speaks no others). */
 export const isAzureProtocol = (p: string) => p.startsWith("azure-");
 

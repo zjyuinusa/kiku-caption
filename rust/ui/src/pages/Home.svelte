@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, clock, dateTime, errorText, localLanguage, type CapturePreview, type Meeting, type StartOptions } from "../api";
+  import { api, apiAsrLanguage, asrLanguageMissing, clock, dateTime, errorText, localLanguage, type CapturePreview, type Meeting, type StartOptions } from "../api";
   import { langName, t, tOr, uiTarget } from "../i18n.svelte";
   import { app, history, timeline } from "../store.svelte";
   import { models } from "../models.svelte";
@@ -28,8 +28,8 @@
   const target = $derived(uiTarget(s.UiLanguage));
   const localLang = $derived(localLanguage(s.LocalRecognitionLanguage));
   const choice = $derived(models.choiceOf(s));
-  const source = $derived(running && meeting?.isLive ? meeting.language : apiMode ? s.RecognitionLanguage : choice);
-  const voiceMeeting = $derived(running && meeting?.isLive && meeting.language ? meeting.language : apiMode ? s.RecognitionLanguage : localLang);
+  const source = $derived(running && meeting?.isLive ? meeting.language : apiMode ? apiAsrLanguage(s) : choice);
+  const voiceMeeting = $derived(running && meeting?.isLive && meeting.language ? meeting.language : apiMode ? apiAsrLanguage(s) || "auto" : localLang);
   const voiceTarget = $derived(resolveVoiceTarget(s.VoiceTargetLanguage || "auto", voiceMeeting));
   const sameLanguage = $derived(!!source && source.toLowerCase() !== "auto" && source.toLowerCase() === target);
   const elapsed = $derived(meeting?.isLive && running ? clock(now - new Date(meeting.startedAt).getTime()) : "");
@@ -66,6 +66,11 @@
 
   /** Refuses to start while the local language has no model. The mode stays as it is. */
   function refuseWithoutModel(): boolean {
+    if (apiMode && s.EnableSpeechRecognition !== false && asrLanguageMissing(s)) {
+      blocked = [t("Api.AsrLanguageMissing")];
+      blockedByModel = false;
+      return true;
+    }
     if (apiMode || s.EnableSpeechRecognition === false || !models.choices || models.choiceOf(s)) return false;
     blocked = [models.availableCodes.length ? t("Picker.StartBlocked") : t("Picker.StartBlockedNone")];
     blockedByModel = true;
@@ -109,7 +114,7 @@
     try {
       const report = await api.start({
         ...options,
-        recognitionLanguage: s.RecognitionLanguage,
+        recognitionLanguage: "auto",
         localRecognitionLanguage: localLang || undefined,
         translationEnabled: s.TranslationEnabled,
       });

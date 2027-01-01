@@ -57,6 +57,8 @@ pub struct Live {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StartOptions {
+    /// Ignored: Home 「自动（API）」 is always automatic. Kept so the start dialog can still send it.
+    #[allow(dead_code)]
     pub recognition_language: Option<String>,
     /// Local caption language, one of [`kiku_core::LOCAL_LANGUAGES`].
     pub local_recognition_language: Option<String>,
@@ -75,13 +77,8 @@ pub struct StartOptions {
 
 impl StartOptions {
     fn apply(&self, s: &mut kiku_config::UserSettings) {
-        if let Some(v) = self
-            .recognition_language
-            .as_ref()
-            .filter(|v| !v.trim().is_empty())
-        {
-            s.recognition_language = v.clone();
-        }
+        // Home 「自动（API）」 is always automatic. A start option cannot restore an older ja / en / zh.
+        s.recognition_language = "auto".into();
         if let Some(v) = self
             .local_recognition_language
             .as_ref()
@@ -162,7 +159,7 @@ pub async fn start(
     let session_id = Uuid::new_v4();
     let language = kiku_core::effective_recognition_language(
         settings.caption_mode,
-        &settings.recognition_language,
+        &settings.api_asr_language(),
         &settings.local_recognition_language,
     );
     let target = kiku_core::ui_target_language(&settings.ui_language).to_string();
@@ -873,6 +870,17 @@ pub fn preflight(state: &AppState, settings: &kiku_config::UserSettings) -> Pref
     if let Err(reason) = local {
         explain_missing_model(&mut report, reason);
     }
+    if settings.enable_speech_recognition
+        && settings.caption_mode == kiku_core::CaptionMode::LlmApi
+        && settings.asr_language_missing()
+    {
+        report.checks.push(kiku_core::session::PreflightCheck {
+            code: "AsrLanguage".into(),
+            name: "识别语言".into(),
+            severity: kiku_core::session::PreflightSeverity::Block,
+            detail: "这种识别方式必须指定语言。请在「设置 → API 设置」的语音识别里选择语言。".into(),
+        });
+    }
     report
 }
 
@@ -948,7 +956,7 @@ mod tests {
         };
         s.microphone_device_id = Some("mic-1".into());
         options(r#"{"recognitionLanguage":"zh","translationEnabled":true}"#).apply(&mut s);
-        assert_eq!(s.recognition_language, "zh");
+        assert_eq!(s.recognition_language, "auto");
         assert_eq!(s.local_recognition_language, "ja");
         assert!(s.translation_enabled);
         options(r#"{"localRecognitionLanguage":"en"}"#).apply(&mut s);
@@ -957,7 +965,7 @@ mod tests {
                 s.local_recognition_language.as_str(),
                 s.recognition_language.as_str()
             ),
-            ("en", "zh")
+            ("en", "auto")
         );
         options(r#"{"localRecognitionLanguage":"ko"}"#).apply(&mut s);
         assert_eq!(s.local_recognition_language, "ko");
@@ -1001,7 +1009,7 @@ mod tests {
         s.microphone_device_id = Some("mic-1".into());
         options(r#"{"recognitionLanguage":" ","captureType":"screen","captureTarget":"","recordMicrophone":true,"microphoneDeviceId":""}"#)
             .apply(&mut s);
-        assert_eq!(s.recognition_language, "ja");
+        assert_eq!(s.recognition_language, "auto");
         assert_eq!(s.capture_type, "screen");
         assert_eq!(s.capture_target, None);
         assert!(s.record_microphone);

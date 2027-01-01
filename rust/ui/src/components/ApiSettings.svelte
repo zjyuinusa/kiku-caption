@@ -5,6 +5,7 @@
   import {
     api,
     ASR_PROTOCOLS,
+    AZURE_SHORT_AUDIO_LANGUAGES,
     bytes,
     errorText,
     FEATURE_FIELD,
@@ -13,6 +14,7 @@
     isStreamingAsr,
     NO_HINT_PROTOCOLS,
     NO_MODEL_PROTOCOLS,
+    protocolNeedsLanguage,
     TTS_PROTOCOLS,
     VOICE_PROTOCOLS,
     type ApiConfigView,
@@ -70,6 +72,7 @@
       cfg = c;
       primary = c.primaryProviderId;
       features = structuredClone(c.features);
+      if (features?.Asr && features.Asr.Language == null) features.Asr.Language = "";
       loadError = "";
       models.asrReady = c.status.find((s) => s.feature === "asr")?.ready ?? false;
     } catch (e) {
@@ -630,6 +633,18 @@
                 </select>
               </label>
             {/if}
+            {#if f === "asr" && protocolNeedsLanguage(proto)}
+              <label class="field">
+                <span>{t("Api.AsrLanguage")}</span>
+                <select bind:value={s.Language}>
+                  <option value="">{t("Api.AsrLanguagePick")}</option>
+                  {#each AZURE_SHORT_AUDIO_LANGUAGES as code (code)}
+                    <option value={code}>{langName(code)}</option>
+                  {/each}
+                </select>
+                <span>{t("Api.AsrLanguageHint")}</span>
+              </label>
+            {/if}
             <label class="field">
               <span>{t("Api.Model")}</span>
               {#if needsModel(f, s)}
@@ -655,7 +670,7 @@
           </div>
           {#if compatible.length === 0}<span class="small warnc">{t("Api.NoCompatibleProvider")}</span>
           {:else if !fp}<span class="small warnc">{t("Api.Unsupported")}</span>{/if}
-          {#if f === "asr" && proto === "azure-short-audio" && (app.settings?.RecognitionLanguage ?? "auto") === "auto"}<span class="small warnc">{t("Api.AzureShortAudioAuto")}</span>{/if}
+          {#if f === "asr" && protocolNeedsLanguage(proto) && !(s.Language || "").trim()}<span class="small warnc">{t("Api.AsrLanguageMissing")}</span>{/if}
           {#if streaming}<span class="small muted">{t("Api.AsrStreamingHint", methods?.segment.model ?? "")}</span>{/if}
           {#if f === "asr" && !supportsHints(proto)}<span class="small muted">{t("Api.HintsUnsupported")}</span>{/if}
           {/if}

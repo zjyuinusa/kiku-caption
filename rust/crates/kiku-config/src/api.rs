@@ -105,6 +105,13 @@ impl AsrProtocol {
     pub fn is_azure(self) -> bool {
         matches!(self, Self::AzureFastTranscription | Self::AzureShortAudio)
     }
+
+    /// True when this protocol cannot detect the spoken language and needs one named by the user.
+    /// Checked against every ASR protocol: chat, Qwen, OpenAI transcriptions, Azure fast
+    /// transcription and Qwen realtime all accept `auto`; Azure short audio does not.
+    pub fn needs_language(self) -> bool {
+        matches!(self, Self::AzureShortAudio)
+    }
 }
 
 /// How a phrase is synthesized.
@@ -348,11 +355,21 @@ pub struct FeatureSettings {
     pub voice: String,
     /// ASR: parallel segment requests (1–8).
     pub max_concurrency: i32,
+    /// ASR language for a protocol that cannot detect one (`azure-short-audio`). Empty until the
+    /// user picks. Ignored while any other protocol is selected. Older files have no key.
+    pub language: String,
 }
 
 impl Default for FeatureSettings {
     fn default() -> Self {
-        Self { provider_id: String::new(), model: String::new(), protocol: String::new(), voice: String::new(), max_concurrency: 2 }
+        Self {
+            provider_id: String::new(),
+            model: String::new(),
+            protocol: String::new(),
+            voice: String::new(),
+            max_concurrency: 2,
+            language: String::new(),
+        }
     }
 }
 
@@ -695,6 +712,7 @@ pub fn feature_from_preset(preset_id: &str, feature: Feature, provider_id: &str,
         protocol: fp.map(|f| f.protocol.to_string()).unwrap_or_default(),
         voice: fp.map(|f| f.voice.to_string()).unwrap_or_default(),
         max_concurrency: keep.max_concurrency,
+        language: keep.language.clone(),
     }
 }
 

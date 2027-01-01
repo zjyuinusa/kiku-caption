@@ -533,7 +533,7 @@ pub(crate) fn load_app_snapshot_from(
     }
     Ok(AppSnapshot {
         first_launch: loaded.first_launch,
-        recognition_language: settings.recognition_language,
+        recognition_language: settings.api_asr_language(),
         local_recognition_language: settings.local_recognition_language,
         local_models: settings.local_models,
         speaker_labels: settings.speaker_labels,
@@ -776,7 +776,7 @@ mod tests {
 
         let snap = load_app_snapshot_from(dir.path(), &secrets_dir, None).unwrap();
         assert!(!snap.first_launch);
-        assert_eq!(snap.recognition_language, "zh");
+        assert_eq!(snap.recognition_language, "auto");
         assert_eq!(snap.local_recognition_language, "en");
         assert!(!snap.speaker_labels);
         let asr = snap.feature(Feature::Asr).unwrap();

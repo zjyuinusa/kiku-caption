@@ -521,7 +521,7 @@ fn meeting_language_now(state: &AppState) -> String {
         state.machine.is_busy(),
         session_language.as_deref(),
         settings.caption_mode,
-        &settings.recognition_language,
+        &settings.api_asr_language(),
         &settings.local_recognition_language,
     )
 }

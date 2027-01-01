@@ -188,7 +188,7 @@ chatgpt
 施策 :2.5
 ```
 
-本地模式的识别语言是上面的 `LocalRecognitionLanguage`（首页、开始会议、设置页和音频页都可以选；本地模式不做自动语种识别）。API 模式默认为 `auto`（不向模型指定语言，按实际说话的语言转写）；已保存的 `RecognitionLanguage` 保持原值。每条 API 字幕带检测到的语言（假名→日语，谚文→韩语，无假名的汉字→中文，拉丁字母→英语）。翻译的目标语言是当前界面语言；与该句语言相同时不翻译。界面语言改变后，新的字幕使用新的目标语言。
+本地模式的识别语言是上面的 `LocalRecognitionLanguage`（首页、开始会议、设置页和音频页都可以选；本地模式不做自动语种识别）。API 模式固定为 `auto`（不向模型指定语言，按实际说话的语言转写）。旧设置文件里的 `RecognitionLanguage`（`ja` / `en` / `zh`）读入时当作 `auto`，不会在后台继续生效。不能自动判断语言的协议（目前只有 Azure `azure-short-audio`）在 API 设置的语音识别卡片上单独保存 `ApiFeatures.Asr.Language`，只在该协议被选中时使用；未选语言时拒绝开始会议。每条 API 字幕带检测到的语言（假名→日语，谚文→韩语，无假名的汉字→中文，拉丁字母→英语）。翻译的目标语言是当前界面语言；与该句语言相同时不翻译。界面语言改变后，新的字幕使用新的目标语言。
 
 ## 5. 前端（`rust/ui/src`）
 
@@ -477,7 +477,7 @@ Azure 预设的语音同传：协议 `azure-speech-translation`，音色留空 =
 | `VoiceEnabled` | bool | false | 开关。未安装时界面不允许打开 |
 | `VoiceHotkey` | string | `Ctrl+Alt+Space` | 组合键文本 |
 | `VoiceSourceLanguage` | string | `auto` | |
-| `VoiceTargetLanguage` | string | `auto` | 新安装的默认。`en` / `ja` / `zh` 原样使用。`auto` 在每一句开始时解析：会议进行中用该会议的识别语言，否则用当前字幕模式在首页选的语言（API 为 `RecognitionLanguage`，本地为 `LocalRecognitionLanguage`）。解析结果是 `auto` 或不在 en/ja/zh 里时用英语。已保存的具体语言不会被改成 `auto`。旧文件里的 `VoiceCancelHotkey` 仍能读入，保存时不再写回 |
+| `VoiceTargetLanguage` | string | `auto` | 新安装的默认。`en` / `ja` / `zh` 原样使用。`auto` 在每一句开始时解析：会议进行中用该会议的识别语言，否则用当前字幕模式在首页选的语言（API 为自动，或当前协议自己保存的语言；本地为 `LocalRecognitionLanguage`）。解析结果是 `auto` 或不在 en/ja/zh 里时用英语。已保存的具体语言不会被改成 `auto`。旧文件里的 `VoiceCancelHotkey` 仍能读入，保存时不再写回 |
 | `VoiceMicrophoneDeviceId` | string | `""` | 空 = 跟随 `MicrophoneDeviceId`，再否则默认麦克风 |
 | `VoiceOutputDeviceId` | string | `""` | 空 = 名称含 “CABLE Input” 的播放设备 |
 | `VoiceMonitorDeviceId` | string | `""` | 空 = 不监听 |

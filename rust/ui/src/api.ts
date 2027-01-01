@@ -421,7 +421,7 @@ export const LANGUAGE_REQUIRED_PROTOCOLS: string[] = ["azure-short-audio"];
 export const protocolNeedsLanguage = (p: string) => LANGUAGE_REQUIRED_PROTOCOLS.indexOf(p) >= 0;
 /** Languages Azure short audio can take (the locales `azure_locale` maps). */
 export const AZURE_SHORT_AUDIO_LANGUAGES = [
-  "ja", "en", "zh", "zh-TW", "yue", "ko", "fr", "de", "es", "it", "pt", "ru", "vi", "th", "id", "hi", "ar", "tr",
+  "ja", "en", "zh", "yue", "ko", "fr", "de", "es", "it", "pt", "ru", "vi", "th", "id", "hi", "ar", "tr",
 ] as const;
 
 /** Language cloud captions send. Auto, unless the selected protocol cannot detect language. */

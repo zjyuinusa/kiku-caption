@@ -761,7 +761,6 @@ const strings: Record<string, string> = {
   "Lang.auto": "Automatique",
   "Lang.ja": "Japonais",
   "Lang.zh": "Chinois",
-  "Lang.zh-TW": "Chinois traditionnel",
   "Lang.en": "Anglais",
   "Lang.ko": "Coréen",
   "Lang.und": "Indéterminé",

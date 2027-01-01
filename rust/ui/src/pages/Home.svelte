@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, clock, dateTime, errorText, localLanguage, type CapturePreview, type Meeting, type StartOptions } from "../api";
-  import { langName, t, tOr } from "../i18n.svelte";
+  import { langName, t, tOr, uiTarget } from "../i18n.svelte";
   import { app, history, timeline } from "../store.svelte";
   import { models } from "../models.svelte";
   import LanguagePicker from "../components/LanguagePicker.svelte";
@@ -25,11 +25,6 @@
   const meeting = $derived(timeline.meeting);
   const running = $derived(app.running);
   const apiMode = $derived(s.CaptionMode === "LlmApi");
-  function uiTarget(ui: string) {
-    if (ui === "en-US") return "en";
-    if (ui === "ja-JP") return "ja";
-    return "zh";
-  }
   const target = $derived(uiTarget(s.UiLanguage));
   const localLang = $derived(localLanguage(s.LocalRecognitionLanguage));
   const choice = $derived(models.choiceOf(s));

@@ -56,7 +56,7 @@ class AppStore {
     this.keySet = b.keySet;
     this.outputRoot = b.outputRoot;
     this.recovery = b.recovery;
-    setLang(b.settings.UiLanguage);
+    await setLang(b.settings.UiLanguage);
     this.overlayVisible = await api.overlayVisible();
     if (b.live) {
       await timeline.load(b.live.id);

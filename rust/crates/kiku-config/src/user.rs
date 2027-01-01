@@ -128,7 +128,7 @@ pub struct UserSettings {
     pub subtitle_opacity: f64,
     pub click_through: bool,
     pub auto_scroll: bool,
-    /// "zh-CN", "en-US" or "ja-JP".
+    /// Interface language: one of `kiku_core::UI_LANGUAGES`. Unknown values become `zh-CN`.
     pub ui_language: String,
     /// Not used anymore (startup no longer opens the recent meeting). Still accepted on load so
     /// an old file does not have to be rewritten just to drop the key; a save omits it.
@@ -359,6 +359,7 @@ impl UserSettings {
     /// Repairs out-of-range values from a hand-edited or older file instead of rejecting it.
     pub fn normalize(&mut self) {
         let defaults = Self::default();
+        self.ui_language = kiku_core::normalize_ui_language(&self.ui_language).into();
         if self.local_asr_model.trim().is_empty() {
             self.local_asr_model = defaults.local_asr_model;
         }
@@ -1016,6 +1017,18 @@ mod tests {
         let text = std::fs::read_to_string(store.path()).unwrap();
         assert!(text.contains("\"SentenceSplitEnabled\": false"), "{text}");
         assert!(!store.load().settings.sentence_split_enabled);
+    }
+
+    #[test]
+    fn unknown_ui_language_becomes_chinese_and_new_codes_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = UserSettingsStore::new(dir.path(), dir.path()).unwrap();
+        std::fs::write(store.path(), r#"{"UiLanguage":"nope"}"#).unwrap();
+        assert_eq!(store.load().settings.ui_language, "zh-CN");
+        std::fs::write(store.path(), r#"{"UiLanguage":"ko-KR"}"#).unwrap();
+        assert_eq!(store.load().settings.ui_language, "ko-KR");
+        std::fs::write(store.path(), r#"{"UiLanguage":"ja-JP"}"#).unwrap();
+        assert_eq!(store.load().settings.ui_language, "ja-JP");
     }
 
     #[test]

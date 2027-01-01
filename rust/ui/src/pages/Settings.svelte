@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { api, API_LANGUAGES, errorText, type CaptureDevice, type RenderDevice, type Settings, type VoiceprintInfo } from "../api";
   import ApiSettings from "../components/ApiSettings.svelte";
-  import { langName, setLang, t } from "../i18n.svelte";
+  import { langName, locale, setLang, t, UI_LANGUAGE_IDS, UI_LANGUAGE_NATIVE } from "../i18n.svelte";
   import { app } from "../store.svelte";
   import { models } from "../models.svelte";
 
@@ -61,7 +61,7 @@
 
   function voiceWhen(ms: number): string {
     const date = new Date(ms);
-    return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
+    return Number.isNaN(date.getTime()) ? "" : date.toLocaleString(locale.lang);
   }
 
   async function loadVoiceprints() {
@@ -216,7 +216,7 @@
       const installed = app.settings?.VoiceInstalled ?? next.VoiceInstalled;
       const enabled = app.settings?.VoiceEnabled ?? next.VoiceEnabled;
       app.settings = { ...next, VoiceInstalled: installed, VoiceEnabled: enabled };
-      setLang(draft.UiLanguage);
+      await setLang(draft.UiLanguage);
       if (installed) {
         try {
           app.voice = enabled ? await api.voiceReload() : null;
@@ -255,9 +255,9 @@
       <label class="field">
         <span>{t("General.UiLanguage")}</span>
         <select bind:value={draft.UiLanguage}>
-          <option value="zh-CN">简体中文</option>
-          <option value="en-US">English</option>
-          <option value="ja-JP">日本語</option>
+          {#each UI_LANGUAGE_IDS as id (id)}
+            <option value={id}>{UI_LANGUAGE_NATIVE[id]}</option>
+          {/each}
         </select>
       </label>
       <label class="field">
@@ -503,9 +503,14 @@
   }
   .subtitle {
     display: grid;
-    grid-template-columns: minmax(360px, 520px) 1fr;
+    grid-template-columns: minmax(280px, 1fr) minmax(240px, 1fr);
     gap: 16px;
     align-items: start;
+  }
+  @media (max-width: 980px) {
+    .subtitle {
+      grid-template-columns: 1fr;
+    }
   }
   .preview-wrap {
     display: grid;

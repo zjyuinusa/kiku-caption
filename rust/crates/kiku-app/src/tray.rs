@@ -152,5 +152,7 @@ mod tests {
         assert_eq!(voice_tooltip("zh-CN", &s), "KikuCaption — 按键同传：录音中");
         s.error = Some("x".into());
         assert_eq!(voice_tooltip("en-US", &s), "KikuCaption — Interpreter: recording ⚠");
+        assert_eq!(voice_tooltip("ko-KR", &s), "KikuCaption — 눌러서 통역: 녹음 중 ⚠");
+        assert_eq!(voice_tooltip("de-DE", &s), "KikuCaption — Dolmetschen: Aufnahme ⚠");
     }
 }

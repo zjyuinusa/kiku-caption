@@ -1,6 +1,6 @@
 //! Language tags shared by captions, translation and the CLI.
 //!
-//! UI languages are `zh-CN` / `ja-JP` / `en-US`. Caption languages are the short codes of
+//! UI languages are the BCP-47 tags in [`UI_LANGUAGES`]. Caption languages are the short codes of
 //! [`CAPTION_LANGUAGES`], plus `auto` (no hint) and `und` (nothing known).
 
 use crate::CaptionMode;
@@ -107,13 +107,24 @@ pub fn same_language(a: &str, b: &str) -> bool {
     !matches!(a.as_str(), "" | "auto" | "und") && a == b
 }
 
+/// Interface languages stored in settings, in the Settings list order.
+pub const UI_LANGUAGES: [&str; 15] = [
+    "zh-CN", "en-US", "ja-JP", "ko-KR", "es-ES", "fr-FR", "de-DE", "pt-BR", "it-IT", "ru-RU", "hi-IN", "id-ID", "vi-VN",
+    "th-TH", "tr-TR",
+];
+
+/// Short codes the translation target may take from the interface language.
+const UI_TARGET_CODES: [&str; 15] = ["zh", "en", "ja", "ko", "es", "fr", "de", "pt", "it", "ru", "hi", "id", "vi", "th", "tr"];
+
+/// A stored interface language, or `zh-CN` when the value is missing or unknown.
+pub fn normalize_ui_language(ui_language: &str) -> &'static str {
+    UI_LANGUAGES.iter().copied().find(|l| *l == ui_language).unwrap_or("zh-CN")
+}
+
 /// Translation target for a UI language. Unknown values follow the default UI, Chinese.
 pub fn ui_target_language(ui_language: &str) -> &'static str {
-    match language_tag(ui_language).as_str() {
-        "en" => "en",
-        "ja" => "ja",
-        _ => "zh",
-    }
+    let tag = language_tag(ui_language);
+    UI_TARGET_CODES.iter().copied().find(|c| *c == tag).unwrap_or("zh")
 }
 
 /// The supported caption language a stored value names; `None` for empty, `auto` and unknown
@@ -478,6 +489,16 @@ mod tests {
         assert_eq!(ui_target_language("ja-JP"), "ja");
         assert_eq!(ui_target_language("zh-CN"), "zh");
         assert_eq!(ui_target_language("nope"), "zh");
+        assert_eq!(ui_target_language("ko-KR"), "ko");
+        assert_eq!(ui_target_language("de-DE"), "de");
+        assert_eq!(ui_target_language("pt-BR"), "pt");
+        assert_eq!(ui_target_language("th-TH"), "th");
+        assert_eq!(ui_target_language("ar"), "zh");
+        assert_eq!(normalize_ui_language("ja-JP"), "ja-JP");
+        assert_eq!(normalize_ui_language("ko-KR"), "ko-KR");
+        assert_eq!(normalize_ui_language("en"), "zh-CN");
+        assert_eq!(normalize_ui_language("nope"), "zh-CN");
+        assert_eq!(normalize_ui_language(""), "zh-CN");
     }
 
     #[test]

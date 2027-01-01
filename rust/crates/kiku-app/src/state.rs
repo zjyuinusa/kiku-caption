@@ -337,6 +337,7 @@ impl AppState {
     /// Persists settings and pushes the translation and ASR ones into the live API settings.
     pub fn store_settings(&self, mut settings: UserSettings) -> Result<(), String> {
         settings.ui_language = kiku_core::normalize_ui_language(&settings.ui_language).into();
+        settings.recognition_language = "auto".into();
         self.settings_store.save(&settings).map_err(|e| e.to_string())?;
         *self.settings.lock().unwrap_or_else(|p| p.into_inner()) = settings.clone();
         self.split_enabled.store(settings.sentence_split_enabled, Ordering::Relaxed);
@@ -480,7 +481,15 @@ impl AppState {
         if !kiku_core::is_auto_language(language) {
             settings.local_recognition_language = kiku_core::language_tag(language);
         }
-        let language = kiku_core::effective_recognition_language(settings.caption_mode, language, &settings.local_recognition_language);
+        let language = if settings.caption_mode == CaptionMode::LlmApi && kiku_core::is_auto_language(language) {
+            let resolved = settings.api_asr_language();
+            if settings.asr_language_missing() {
+                return Err("这种识别方式必须指定语言。请在「设置 → API 设置」的语音识别里选择语言。".into());
+            }
+            if resolved.is_empty() { "auto".into() } else { resolved }
+        } else {
+            kiku_core::effective_recognition_language(settings.caption_mode, language, &settings.local_recognition_language)
+        };
         let model = match settings.caption_mode {
             CaptionMode::LocalCtc => {
                 let local = &settings.local_recognition_language;
@@ -534,7 +543,7 @@ impl AppState {
         }
         let language = kiku_core::effective_recognition_language(
             settings.caption_mode,
-            &settings.recognition_language,
+            &settings.api_asr_language(),
             &settings.local_recognition_language,
         );
         let options = self.provider_with_model(&settings, model.component_id).for_language(&language);
@@ -592,7 +601,11 @@ impl AppState {
         let hotwords = ModelCatalog::find(&local_model).and_then(|m| m.model_type).is_none_or(|t| t.supports_hotwords());
         SpeechOptionsProvider::new(SpeechOptions {
             mode: settings.caption_mode,
-            language: settings.recognition_language.clone(),
+            language: if settings.caption_mode == CaptionMode::LlmApi {
+                settings.api_asr_language()
+            } else {
+                settings.local_recognition_language.clone()
+            },
             local_model,
             model_dir: Some(self.model_directory.clone()),
             num_threads: self.num_threads.max(1) as usize,

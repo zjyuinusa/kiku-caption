@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, API_LANGUAGES, errorText, type CaptureDevice, type RenderDevice, type Settings, type VoiceprintInfo } from "../api";
+  import { api, errorText, type CaptureDevice, type RenderDevice, type Settings, type VoiceprintInfo } from "../api";
   import ApiSettings from "../components/ApiSettings.svelte";
   import { langName, locale, setLang, t, UI_LANGUAGE_IDS, UI_LANGUAGE_NATIVE } from "../i18n.svelte";
   import { app } from "../store.svelte";
@@ -203,6 +203,7 @@
         ...draft,
         // The caption mode and language are chosen on Home.
         CaptionMode: app.settings?.CaptionMode ?? draft.CaptionMode,
+        RecognitionLanguage: "auto",
         LocalRecognitionLanguage: app.settings?.LocalRecognitionLanguage ?? draft.LocalRecognitionLanguage,
         LocalModels: app.settings?.LocalModels ?? draft.LocalModels,
         // The engine is chosen on the API tab; a general save must not roll it back.
@@ -259,16 +260,6 @@
             <option value={id}>{UI_LANGUAGE_NATIVE[id]}</option>
           {/each}
         </select>
-      </label>
-      <label class="field">
-        <span>{t("General.ApiRecognitionLanguage")}</span>
-        <select bind:value={draft.RecognitionLanguage}>
-          <option value="auto">{langName("auto")}</option>
-          {#each API_LANGUAGES as code (code)}
-            <option value={code}>{langName(code)}</option>
-          {/each}
-        </select>
-        <span>{t("General.ApiRecognitionLanguageHint")}</span>
       </label>
       <div class="field">
         <label class="check"><input type="checkbox" bind:checked={draft.EnableSpeechRecognition} /> {t("General.EnableSpeechRecognition")}</label>

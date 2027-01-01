@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { api, API_LANGUAGES, errorText, localLanguage, type Dictionary } from "../api";
+  import { api, apiAsrLanguage, API_LANGUAGES, errorText, localLanguage, type Dictionary } from "../api";
   import { langName, t, tOr } from "../i18n.svelte";
   import { app } from "../store.svelte";
   import { models } from "../models.svelte";
@@ -21,7 +21,7 @@
     if (apiMode) for (const c of API_LANGUAGES) codes.add(c);
     return models.allCodes.filter((c) => codes.has(c));
   });
-  const preferred = $derived(apiMode ? localLanguage(app.settings?.RecognitionLanguage) : localLanguage(app.settings?.LocalRecognitionLanguage));
+  const preferred = $derived(apiMode ? localLanguage(apiAsrLanguage(app.settings)) : localLanguage(app.settings?.LocalRecognitionLanguage));
   let language = $state("");
   /** The local model of this language decodes greedily: hotwords only reach the API hints and the glossaries. */
   const noHotwordDecoding = $derived(models.activeModel(language)?.supportsHotwords === false);

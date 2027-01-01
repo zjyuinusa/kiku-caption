@@ -79,7 +79,7 @@ pub(crate) fn materials_preview(state: State<AppState>, items: Vec<MaterialInput
     let settings = state.settings();
     let language = kiku_core::effective_recognition_language(
         settings.caption_mode,
-        &settings.recognition_language,
+        &settings.api_asr_language(),
         &settings.local_recognition_language,
     );
     let options = state.provider_for(&settings).for_language(&language);

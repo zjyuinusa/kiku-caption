@@ -86,7 +86,7 @@
 
 validate/normalize：音量 0..=1，pre_roll 0..=1000，min_hold 0..=2000，max_hold 5..=300。
 
-`voice_target_language = "auto"` 时，每一句按键开始才解析目标，不把 `"auto"` 交给百炼、Azure 或流水线。会议进行中用该会议的识别语言；否则 API 模式用 `RecognitionLanguage`，本地模式用 `LocalRecognitionLanguage`。解析结果是 `auto`，或不在 `en` / `ja` / `zh` 里，就用英语。解析出的目标和源语言相同（源语言不是 auto）时仍然送这个代码，不另做替换。旧文件里的 `VoiceCancelHotkey`、`LoadRecentOnStartup` 能读入，保存时不再写回。
+`voice_target_language = "auto"` 时，每一句按键开始才解析目标，不把 `"auto"` 交给百炼、Azure 或流水线。会议进行中用该会议的识别语言；否则 API 模式为自动（不能自动判断语言的协议用它自己保存的语言），本地模式用 `LocalRecognitionLanguage`。解析结果是 `auto`，或不在 `en` / `ja` / `zh` 里，就用英语。因此首页选「自动（API）」且目标语言为自动时，会议未开始的同传目标是英语；Azure 短音频识别若已选 `ja` / `en` / `zh`，会议未开始时跟那个语言。解析出的目标和源语言相同（源语言不是 auto）时仍然送这个代码，不另做替换。旧文件里的 `VoiceCancelHotkey`、`LoadRecentOnStartup` 能读入，保存时不再写回。
 
 ## kiku-audio 设备约定（grok 实现 devices.rs）
 

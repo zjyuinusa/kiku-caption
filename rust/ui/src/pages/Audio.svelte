@@ -101,7 +101,7 @@
     try {
       results =
         picked === API_CHOICE
-          ? await api.recognizeWav(wavPath, app.settings?.RecognitionLanguage || "auto", "LlmApi")
+          ? await api.recognizeWav(wavPath, "auto", "LlmApi")
           : await api.recognizeWav(wavPath, picked, "LocalCtc");
     } catch (e) {
       recognizeError = errorText(e);

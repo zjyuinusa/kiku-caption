@@ -27,6 +27,9 @@ pub const VOICE_MAX_HOLD_SECONDS: std::ops::RangeInclusive<u32> = 5..=300;
 #[serde(rename_all = "PascalCase", default)]
 pub struct UserSettings {
     pub output_directory: Option<String>,
+    /// Kept so older settings files still load. Always `auto` after [`Self::normalize`]: Home
+    /// 「自动（API）」 means automatic detection. A protocol that cannot detect language stores
+    /// its own value on [`crate::api::FeatureSettings::language`].
     pub recognition_language: String,
     /// `LocalCtc` (default) or `LlmApi`; an unknown value loads as the default.
     #[serde(deserialize_with = "lenient_caption_mode")]
@@ -185,8 +188,8 @@ impl Default for UserSettings {
     fn default() -> Self {
         Self {
             output_directory: None,
-            // New installs. Local caption mode still recognizes Japanese; API mode treats this as
-            // "no language hint". A file that already stores RecognitionLanguage keeps that value.
+            // API mode always treats this as "no language hint". Older files that stored `ja` /
+            // `en` / `zh` load as `auto` (see [`Self::normalize`]).
             recognition_language: "auto".into(),
             caption_mode: CaptionMode::LocalCtc,
             local_asr_model: DEFAULT_LOCAL_ASR_MODEL.into(),
@@ -314,6 +317,37 @@ impl UserSettings {
         self.tts_voices.get(&kiku_core::language_tag(language)).map(String::as_str)
     }
 
+    /// The ASR protocol speech recognition uses now (preset default when the saved id is empty).
+    pub fn asr_protocol(&self) -> crate::api::AsrProtocol {
+        crate::api::resolve_feature(&self.api_providers, &self.primary_provider_id, &self.api_features, crate::api::Feature::Asr)
+            .map(|r| r.asr_protocol)
+            .unwrap_or_default()
+    }
+
+    /// True when the selected ASR protocol cannot detect language.
+    pub fn asr_needs_language(&self) -> bool {
+        self.asr_protocol().needs_language()
+    }
+
+    /// Language sent to cloud ASR. `auto` unless the selected protocol cannot detect language, in
+    /// which case the protocol's own saved value (empty when the user has not picked one).
+    pub fn api_asr_language(&self) -> String {
+        if !self.asr_needs_language() {
+            return "auto".into();
+        }
+        let stored = self.api_features.asr.language.trim();
+        if stored.is_empty() || kiku_core::is_auto_language(stored) {
+            String::new()
+        } else {
+            stored.to_string()
+        }
+    }
+
+    /// True when cloud ASR needs a language and the user has not picked one.
+    pub fn asr_language_missing(&self) -> bool {
+        self.asr_needs_language() && self.api_asr_language().is_empty()
+    }
+
     /// The catalog id the user chose for a local language, if any (the catalog decides whether
     /// it is a model of that language).
     pub fn local_model_choice(&self, language: &str) -> Option<&str> {
@@ -364,6 +398,10 @@ impl UserSettings {
             self.local_asr_model = defaults.local_asr_model;
         }
         self.local_recognition_language = kiku_core::stored_local_language(&self.local_recognition_language);
+        // Older versions stored ja / en / zh for 「自动（API）」. That value must not keep working
+        // invisibly: Home Auto (API) is always automatic detection.
+        self.recognition_language = "auto".into();
+        self.api_features.asr.language = self.api_features.asr.language.trim().to_string();
         if !self.translation_engine.eq_ignore_ascii_case("Local") {
             self.translation_engine = "Api".into();
         } else {
@@ -581,14 +619,13 @@ mod tests {
         .unwrap();
         let l = store.load();
         assert!(!l.was_reset && !l.first_launch);
-        assert_eq!(l.settings.recognition_language, "zh");
+        assert_eq!(l.settings.recognition_language, "auto");
         assert_eq!(l.settings.ffmpeg_path.as_deref(), Some("C:\\ff.exe"));
         assert_eq!(l.settings.ui_language, "ja-JP");
-        assert_eq!(l.settings.recognition_language, "zh");
         assert!(!l.settings.click_through);
         store.save(&l.settings).unwrap();
         let text = std::fs::read_to_string(store.path()).unwrap();
-        assert!(text.contains("\"RecognitionLanguage\": \"zh\"") && text.contains("\"FFmpegPath\""), "{text}");
+        assert!(text.contains("\"RecognitionLanguage\": \"auto\"") && text.contains("\"FFmpegPath\""), "{text}");
     }
 
     #[test]
@@ -602,7 +639,7 @@ mod tests {
         .unwrap();
         let loaded = store.load();
         assert!(!loaded.was_reset);
-        assert_eq!(loaded.settings.recognition_language, "ja");
+        assert_eq!(loaded.settings.recognition_language, "auto");
         assert_eq!(loaded.settings.translation_target_language, "en");
         assert!(!loaded.settings.click_through);
     }
@@ -613,7 +650,7 @@ mod tests {
         let store = UserSettingsStore::new(dir.path(), dir.path()).unwrap();
         std::fs::write(store.path(), r#"{"RecognitionLanguage":"zh","LocalAsrModel":"parakeet-tdt_ctc-0.6b-ja"}"#).unwrap();
         let s = store.load().settings;
-        assert_eq!((s.local_recognition_language.as_str(), s.recognition_language.as_str()), ("ja", "zh"));
+        assert_eq!((s.local_recognition_language.as_str(), s.recognition_language.as_str()), ("ja", "auto"));
         std::fs::write(store.path(), r#"{"LocalRecognitionLanguage":"EN"}"#).unwrap();
         assert_eq!(store.load().settings.local_recognition_language, "en");
         std::fs::write(store.path(), r#"{"LocalRecognitionLanguage":"auto"}"#).unwrap();
@@ -781,7 +818,7 @@ mod tests {
         let store = UserSettingsStore::new(dir.path(), dir.path()).unwrap();
         std::fs::write(store.path(), r#"{"RecognitionLanguage":"ja","TranslationModel":"gpt"}"#).unwrap();
         let old = store.load().settings;
-        assert_eq!(old.recognition_language, "ja");
+        assert_eq!(old.recognition_language, "auto");
         assert_eq!(old.translation_model, "gpt");
         assert_eq!(old.voice_hotkey, fresh.voice_hotkey);
         assert!(!old.voice_installed);
@@ -850,7 +887,7 @@ mod tests {
         assert_eq!(loaded.voice_cancel_hotkey, "Ctrl+Alt+K");
         assert!(loaded.load_recent_on_startup);
         assert_eq!(loaded.voice_target_language, "en", "a saved target stays; only a missing key becomes auto");
-        assert_eq!(loaded.recognition_language, "ja");
+        assert_eq!(loaded.recognition_language, "auto");
         store.save(&loaded).unwrap();
         let text = std::fs::read_to_string(store.path()).unwrap();
         assert!(!text.contains("VoiceCancelHotkey") && !text.contains("LoadRecentOnStartup"), "{text}");
@@ -899,7 +936,7 @@ mod tests {
         let loaded = store.load();
         assert!(!loaded.was_reset, "LogRetentionDays and TimelineWidth are unknown and must not reject the file");
         let mut s = loaded.settings;
-        assert_eq!(s.recognition_language, "ja");
+        assert_eq!(s.recognition_language, "auto");
         assert!(s.translation_enabled);
         assert_eq!(s.translation_model, "gpt-x");
         assert_eq!(s.translation_api_version, "2024-02-01");
@@ -1039,5 +1076,48 @@ mod tests {
         let l = store.load();
         assert!(l.first_launch);
         assert!(!l.settings.enable_speech_recognition);
+    }
+
+    #[test]
+    fn old_api_language_loads_as_auto_and_short_audio_uses_its_own_value() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = UserSettingsStore::new(dir.path(), dir.path()).unwrap();
+        std::fs::write(store.path(), r#"{"RecognitionLanguage":"ja","LocalRecognitionLanguage":"en","CaptionMode":"LlmApi"}"#).unwrap();
+        let loaded = store.load().settings;
+        assert_eq!(loaded.recognition_language, "auto", "an older ja / en / zh value must not keep working");
+        assert_eq!(loaded.local_recognition_language, "en", "local recognition language is unchanged");
+        assert_eq!(loaded.api_asr_language(), "auto");
+        assert!(!loaded.asr_needs_language());
+
+        let azure = crate::api::ApiProvider {
+            id: "az".into(),
+            preset: crate::api::PRESET_AZURE.into(),
+            name: "Azure".into(),
+            region: "japaneast".into(),
+            ..crate::api::ApiProvider::default()
+        };
+        let mut short = loaded.clone();
+        short.api_providers = vec![azure.clone()];
+        short.primary_provider_id = "az".into();
+        short.api_features.asr.protocol = "azure-short-audio".into();
+        short.api_features.asr.language = "ja".into();
+        assert!(short.asr_needs_language());
+        assert_eq!(short.api_asr_language(), "ja");
+        short.api_features.asr.language.clear();
+        assert!(short.asr_language_missing());
+        assert_eq!(short.api_asr_language(), "");
+
+        let mut fast = short.clone();
+        fast.api_features.asr.protocol = "azure-fast-transcription".into();
+        fast.api_features.asr.language = "ja".into();
+        assert!(!fast.asr_needs_language());
+        assert_eq!(fast.api_asr_language(), "auto", "other protocols send auto even if a short-audio language is stored");
+
+        let mut local = loaded;
+        local.caption_mode = kiku_core::CaptionMode::LocalCtc;
+        assert_eq!(
+            kiku_core::effective_recognition_language(local.caption_mode, &local.api_asr_language(), &local.local_recognition_language),
+            "en"
+        );
     }
 }

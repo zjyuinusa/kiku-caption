@@ -51,6 +51,19 @@ fn fallback(app_language: Option<&str>, local: bool) -> &'static str {
     if local && app_language.is_some() { "" } else { "ja" }
 }
 
+/// Cloud ASR language: an explicit `--language` wins; otherwise the app's resolved value.
+/// An empty app value means the selected protocol needs a language and none is saved.
+fn api_language(flag: Option<&str>, app_language: Option<&str>) -> Result<String, CliError> {
+    if let Some(value) = flag.map(str::trim).filter(|s| !s.is_empty()) {
+        return Ok(value.to_string());
+    }
+    match app_language.map(str::trim) {
+        Some("") => Err(CliError::new("这种识别方式必须指定语言，请用 --language 指定。")),
+        Some(value) => Ok(value.to_string()),
+        None => Ok("ja".into()),
+    }
+}
+
 pub async fn execute(cli: Cli) -> Result<(), CliError> {
     let exe_dir = std::env::current_exe()
         .ok()
@@ -105,10 +118,14 @@ pub async fn execute(cli: Cli) -> Result<(), CliError> {
                 TranscribeMode::Local => s.local_recognition_language.as_str(),
                 TranscribeMode::Api => s.recognition_language.as_str(),
             });
+            let language = match mode {
+                TranscribeMode::Api => api_language(language.as_deref(), app_language)?,
+                TranscribeMode::Local => language_or(language.as_deref(), app_language, fallback(app_language, true)),
+            };
             run_transcribe(TranscribeJob {
                 wav,
                 mode,
-                language: resolve_transcribe_language(mode, language_or(language.as_deref(), app_language, fallback(app_language, mode == TranscribeMode::Local)))?,
+                language: resolve_transcribe_language(mode, language)?,
                 speakers: speakers_enabled(
                     speakers,
                     no_speakers,
@@ -133,11 +150,10 @@ pub async fn execute(cli: Cli) -> Result<(), CliError> {
                 ASR_DEFAULTS,
             )
             .map_err(CliError::new)?;
-            let language = language_or(
+            let language = api_language(
                 language.as_deref(),
                 app.as_ref().map(|s| s.recognition_language.as_str()),
-                "ja",
-            );
+            )?;
             run_test_api(&api, &language).await
         }
         Command::Realtime {
@@ -168,7 +184,10 @@ pub async fn execute(cli: Cli) -> Result<(), CliError> {
                 RealtimeEngine::Local => s.local_recognition_language.as_str(),
                 RealtimeEngine::Api => s.recognition_language.as_str(),
             });
-            let language = language_or(language.as_deref(), app_language, fallback(app_language, engine == RealtimeEngine::Local));
+            let language = match engine {
+                RealtimeEngine::Local => language_or(language.as_deref(), app_language, fallback(app_language, true)),
+                RealtimeEngine::Api => api_language(language.as_deref(), app_language)?,
+            };
             let language = match engine {
                 RealtimeEngine::Local => local::local_language(&language)?.to_string(),
                 RealtimeEngine::Api => kiku_core::language_tag(&language),

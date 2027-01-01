@@ -1,5 +1,5 @@
-// UI strings for the three interface languages. Every language should define the same keys;
-// t() falls back to Chinese, then to the key itself.
+// UI strings for zh-CN, en-US and ja-JP. Other interface languages live in locales/ and load on demand.
+// t() falls back to English, then Chinese, then the key itself.
 
 export const strings = {
   "zh-CN": {

@@ -2,7 +2,7 @@
 // opens above any page and refreshes this after each action.
 
 import { api, bytes, CAPTION_LANGUAGES, errorText, localLanguage, on, type DependencyCheck, type InstallProgress, type LocalModelChoices, type MarketModel, type MarketView, type Settings, type WindowsTtsStatus } from "./api";
-import { langList, langName, localized, t, tOr } from "./i18n.svelte";
+import { langList, langName, locale, localized, t, tOr } from "./i18n.svelte";
 import { activeFor, availableLanguages, type MarketFilter } from "./market";
 import { app } from "./store.svelte";
 
@@ -133,7 +133,7 @@ class ModelsStore {
     const r = await api.environment();
     this.checks = r.checks;
     this.overall = r.overall;
-    this.checkedAt = new Date().toLocaleTimeString();
+    this.checkedAt = new Date().toLocaleTimeString(locale.lang);
     return r;
   }
 

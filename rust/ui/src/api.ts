@@ -2,6 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { locale } from "./i18n.svelte";
 
 /** How realtime captions are produced. Stored in settings.json as `CaptionMode`. */
 export type CaptionMode = "LocalCtc" | "LlmApi";
@@ -837,7 +838,7 @@ export function clock(ms: number): string {
 export function dateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(locale.lang);
 }
 
 export function bytes(n: number): string {

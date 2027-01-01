@@ -162,7 +162,20 @@ pub async fn test_tts(client: &TtsClient, ui_language: &str) -> Result<Synthesiz
     let phrase = match kiku_core::ui_target_language(ui_language) {
         "ja" => "これは KikuCaption の音声合成テストです。",
         "en" => "This is a KikuCaption speech synthesis test.",
-        _ => "这是 KikuCaption 的语音合成测试。",
+        "zh" => "这是 KikuCaption 的语音合成测试。",
+        "ko" => "이것은 KikuCaption 음성 합성 테스트입니다.",
+        "es" => "Esta es una prueba de síntesis de voz de KikuCaption.",
+        "fr" => "Ceci est un test de synthèse vocale KikuCaption.",
+        "de" => "Dies ist ein KikuCaption-Test der Sprachausgabe.",
+        "pt" => "Este é um teste de síntese de voz do KikuCaption.",
+        "it" => "Questo è un test di sintesi vocale di KikuCaption.",
+        "ru" => "Это проверка синтеза речи KikuCaption.",
+        "hi" => "यह KikuCaption वाक् संश्लेषण परीक्षण है।",
+        "id" => "Ini uji sintesis suara KikuCaption.",
+        "vi" => "Đây là bài kiểm tra tổng hợp giọng nói của KikuCaption.",
+        "th" => "นี่คือการทดสอบการสังเคราะห์เสียงของ KikuCaption",
+        "tr" => "Bu bir KikuCaption konuşma sentezi testidir.",
+        _ => "This is a KikuCaption speech synthesis test.",
     };
     let audio = client.synthesize(phrase).await?;
     tracing::info!(ms = audio.latency.as_millis() as u64, bytes = audio.bytes.len(), "TTS test succeeded");

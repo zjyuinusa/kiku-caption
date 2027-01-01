@@ -335,7 +335,8 @@ impl AppState {
     }
 
     /// Persists settings and pushes the translation and ASR ones into the live API settings.
-    pub fn store_settings(&self, settings: UserSettings) -> Result<(), String> {
+    pub fn store_settings(&self, mut settings: UserSettings) -> Result<(), String> {
+        settings.ui_language = kiku_core::normalize_ui_language(&settings.ui_language).into();
         self.settings_store.save(&settings).map_err(|e| e.to_string())?;
         *self.settings.lock().unwrap_or_else(|p| p.into_inner()) = settings.clone();
         self.split_enabled.store(settings.sentence_split_enabled, Ordering::Relaxed);

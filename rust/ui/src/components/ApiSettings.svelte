@@ -23,7 +23,7 @@
     type FeatureSettings,
     type PresetView,
   } from "../api";
-  import { langName, t } from "../i18n.svelte";
+  import { langName, t, uiTarget } from "../i18n.svelte";
   import { app } from "../store.svelte";
   import { modelName, models } from "../models.svelte";
 
@@ -397,12 +397,6 @@
     } catch (e) {
       featureStatus[f] = { text: testMessage(errorText(e)), kind: "bad" };
     }
-  }
-
-  function uiTarget(ui: string) {
-    if (ui === "en-US") return "en";
-    if (ui === "ja-JP") return "ja";
-    return "zh";
   }
 
   function statusClass(s: Status | null | undefined) {

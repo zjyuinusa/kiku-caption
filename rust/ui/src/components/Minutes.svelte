@@ -2,7 +2,7 @@
   // 纪要 view of the main card: rolling meeting minutes (minutes.json), live while a meeting runs.
   import { onMount } from "svelte";
   import { api, clock, errorText, on, type Meeting, type MinutesTopic, type MinutesView } from "../api";
-  import { t } from "../i18n.svelte";
+  import { locale, t } from "../i18n.svelte";
   import { app, timeline } from "../store.svelte";
   import Modal from "./Modal.svelte";
 
@@ -132,7 +132,7 @@
 
   function updated(iso: string): string {
     const d = new Date(iso);
-    return isNaN(d.getTime()) ? "" : d.toLocaleTimeString();
+    return isNaN(d.getTime()) ? "" : d.toLocaleTimeString(locale.lang);
   }
 </script>
 

@@ -113,9 +113,12 @@ impl LocalTranslator {
         Self { engine, wait: false, model }
     }
 
-    /// CLI measurements wait for a free worker slot instead of dropping.
-    pub fn waiting(engine: Arc<LocalEngine>) -> Self {
-        Self { engine, wait: true, model: Arc::new(|| kiku_mt::LOCAL_MODEL_ID.to_string()) }
+    /// Translates with `model_id` and waits for a free worker slot instead of dropping: the
+    /// settings test and CLI measurements. The caller names the model, so a test never runs a
+    /// different one than the user chose.
+    pub fn waiting(engine: Arc<LocalEngine>, model_id: &str) -> Self {
+        let model_id = model_id.to_string();
+        Self { engine, wait: true, model: Arc::new(move || model_id.clone()) }
     }
 }
 
@@ -231,7 +234,7 @@ mod tests {
             LocalEngine::new(PathBuf::from("no-such-onnxruntime.dll"), PathBuf::from("no-such-m2m100"))
                 .with_firefox(PathBuf::from("no-such-firefox")),
         );
-        let local = LocalTranslator::waiting(engine);
+        let local = LocalTranslator::waiting(engine, kiku_mt::LOCAL_MODEL_ID);
         let router = RoutingTranslator::new(Arc::new(FixedApi("cloud")), local, Arc::new(|| true));
         let req = TranslationRequest {
             text: "本日の会議を始めます。".into(),
@@ -243,6 +246,27 @@ mod tests {
         };
         let err = router.translate(&req).await.unwrap_err();
         assert!(!err.message.starts_with("api:"), "local routing must not call the cloud client: {}", err.message);
+    }
+
+    #[tokio::test]
+    async fn a_waiting_translator_runs_the_named_model() {
+        // No file exists, so the error names what the started engine looked for first.
+        let req = TranslationRequest {
+            text: "本日の会議を始めます。".into(),
+            source_language: "ja".into(),
+            target_language: "zh".into(),
+            model: String::new(),
+            prompt_version: 2,
+            glossary: Default::default(),
+        };
+        for (model, missing) in [(kiku_mt::FIREFOX_MODEL_ID, "no-such-firefox"), (kiku_mt::LOCAL_MODEL_ID, "no-such-onnxruntime")] {
+            let engine = Arc::new(
+                LocalEngine::new(PathBuf::from("no-such-onnxruntime.dll"), PathBuf::from("no-such-m2m100"))
+                    .with_firefox(PathBuf::from("no-such-firefox")),
+            );
+            let err = LocalTranslator::waiting(engine, model).translate(&req).await.unwrap_err();
+            assert!(err.message.contains(missing), "{model}: {}", err.message);
+        }
     }
 
     #[test]

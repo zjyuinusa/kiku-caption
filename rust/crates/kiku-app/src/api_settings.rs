@@ -412,7 +412,7 @@ async fn run_basic_feature(state: &AppState, feature: Feature) -> Res<FeatureTes
                 glossary: Default::default(),
             };
             if s.uses_local_translation() {
-                kiku_ai::LocalTranslator::waiting(state.local_mt.clone()).translate(&request).await.map(text_result).map_err(code)
+                kiku_ai::LocalTranslator::waiting(state.local_mt.clone(), s.local_translation_model()).translate(&request).await.map(text_result).map_err(code)
             } else {
                 ChatClient::new(shared, keys).translate(&request).await.map(text_result).map_err(code)
             }

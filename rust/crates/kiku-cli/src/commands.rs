@@ -326,7 +326,7 @@ pub(crate) async fn run_translate_local(
     }
     let lines = local_lines(text)?;
     let engine = Arc::new(LocalEngine::new(runtime_dir.join("onnxruntime.dll"), model_dir.join("m2m100-418m-int8")));
-    let translator = LocalTranslator::waiting(engine);
+    let translator = LocalTranslator::waiting(engine, kiku_mt::LOCAL_MODEL_ID);
     let mut total = 0u128;
     let mut n = 0usize;
     for line in lines {

@@ -287,7 +287,9 @@ impl StreamWorker {
         self.log.push(samples);
         self.fed += samples.len() as u64;
         let pcm = i16_to_f32(samples);
+        let vad_started = Instant::now();
         self.vad.accept(&pcm);
+        lock(&self.shared.metrics).vad_ms += vad_started.elapsed().as_millis() as u64;
         self.take_segments(chunk_start);
         self.track_pauses(&pcm);
         self.warn_backlog();

@@ -83,6 +83,7 @@ struct LatencyStats {
     n: usize,
     p50: f64,
     p90: f64,
+    p95: f64,
     max: f64,
 }
 
@@ -172,9 +173,6 @@ pub(crate) async fn run(job: RealtimeJob) -> Result<(), CliError> {
     running.stop().await;
 
     let (partials, finals, failed) = events;
-    if finals.is_empty() {
-        return Err(CliError::new("没有 final 字幕。"));
-    }
     let report = build_report(
         &job,
         &feed_report,
@@ -384,7 +382,7 @@ async fn collect_events(
         if let Some(out) = dump.as_mut() {
             use std::io::Write as _;
             let line = match &event {
-                CaptionEvent::Partial { partial_text, stable_text } => json!({ "t": at.as_secs_f64(), "partial": stable_text, "stash": partial_text }),
+                CaptionEvent::Partial { partial_text, stable_text } => json!({ "t": at.as_secs_f64(), "partial": partial_text, "stable": stable_text }),
                 CaptionEvent::Final { text, start, end, reason, speaker, .. } => json!({
                     "t": at.as_secs_f64(), "final": text, "start": start.as_secs_f64(), "end": end.as_secs_f64(),
                     "reason": format!("{reason:?}"), "speaker": speaker,
@@ -458,14 +456,15 @@ fn stats(values: &[f64]) -> Option<LatencyStats> {
         n: values.len(),
         p50: percentile(values, 0.50)?,
         p90: percentile(values, 0.90)?,
+        p95: percentile(values, 0.95)?,
         max: percentile(values, 1.0)?,
     })
 }
 
 fn stats_json(stats: Option<&LatencyStats>) -> Value {
     match stats {
-        Some(stats) => json!({ "n": stats.n, "p50": round1(stats.p50), "p90": round1(stats.p90), "max": round1(stats.max) }),
-        None => json!({ "n": 0, "p50": null, "p90": null, "max": null }),
+        Some(stats) => json!({ "n": stats.n, "p50": round1(stats.p50), "p90": round1(stats.p90), "p95": round1(stats.p95), "max": round1(stats.max) }),
+        None => json!({ "n": 0, "p50": null, "p90": null, "p95": null, "max": null }),
     }
 }
 
@@ -545,6 +544,7 @@ fn build_report(
         "wall_seconds": round1(wall_seconds),
         "tail_seconds": round1(tail_seconds),
         "cpu_seconds": round1(cpu_seconds),
+        "cpu_seconds_per_minute": round1(if audio_seconds > 0.0 { cpu_seconds * 60.0 / audio_seconds } else { 0.0 }),
         "rtf_cpu": round1(if audio_seconds > 0.0 { cpu_seconds / audio_seconds } else { 0.0 }),
         "finished": finished,
         "final_count": finals.len(),
@@ -573,6 +573,16 @@ fn build_report(
             "max_audio_stall_ms": metrics.max_audio_stall_ms,
             "slowest_label_ms": metrics.slowest_label_ms,
             "mean_pipeline_final_latency_ms": metrics.final_latency_total_ms.checked_div(metrics.final_count).unwrap_or(0),
+            "partial_decode_ms": metrics.partial_decode_ms,
+            "final_decode_ms": metrics.final_decode_ms,
+            "vad_ms": metrics.vad_ms,
+            "speaker_ms": metrics.speaker_ms,
+            "first_partial_latency_ms": stats_json(
+                stats(&metrics.first_partial_latencies_ms.iter().map(|ms| *ms as f64).collect::<Vec<_>>()).as_ref()
+            ),
+            "partial_gap_ms": stats_json(
+                stats(&metrics.partial_gaps_ms.iter().map(|ms| *ms as f64).collect::<Vec<_>>()).as_ref()
+            ),
         },
         "segment_failures": failed,
         "score": score,
@@ -702,16 +712,16 @@ fn eprint_report(report: &Value, out: &Path) {
     let gap = &report["partial_interval_ms"];
     eprintln!("realtime: results {}", out.display());
     eprintln!(
-        "final latency ms  p50 {}  p90 {}  max {}  (n {})",
-        fin["p50"], fin["p90"], fin["max"], fin["n"]
+        "final latency ms  p50 {}  p95 {}  p90 {}  max {}  (n {})",
+        fin["p50"], fin["p95"], fin["p90"], fin["max"], fin["n"]
     );
     eprintln!(
-        "first partial ms  p50 {}  p90 {}  max {}  (n {})",
-        first["p50"], first["p90"], first["max"], first["n"]
+        "first partial ms  p50 {}  p95 {}  p90 {}  max {}  (n {})",
+        first["p50"], first["p95"], first["p90"], first["max"], first["n"]
     );
     eprintln!(
-        "partial gap ms    p50 {}  p90 {}  max {}  (n {})",
-        gap["p50"], gap["p90"], gap["max"], gap["n"]
+        "partial gap ms    p50 {}  p95 {}  p90 {}  max {}  (n {})",
+        gap["p50"], gap["p95"], gap["p90"], gap["max"], gap["n"]
     );
     eprintln!(
         "cpu {:.1}s  rtf_cpu {}  wall {}s  tail {}s  threads cfg {} peak {}  dropped_samples {}  max_queue {}  max_late_ms {}",
@@ -736,6 +746,17 @@ fn eprint_report(report: &Value, out: &Path) {
         report["pipeline"]["failed_segment_count"],
         report["pipeline"]["skipped_cycles"],
         report["pipeline"]["empty_candidate_count"],
+    );
+    eprintln!(
+        "pipeline first partial ms  p50 {}  p95 {}  max {}  (n {})   gap p50 {}  p95 {}  max {}  (n {})",
+        report["pipeline"]["first_partial_latency_ms"]["p50"],
+        report["pipeline"]["first_partial_latency_ms"]["p95"],
+        report["pipeline"]["first_partial_latency_ms"]["max"],
+        report["pipeline"]["first_partial_latency_ms"]["n"],
+        report["pipeline"]["partial_gap_ms"]["p50"],
+        report["pipeline"]["partial_gap_ms"]["p95"],
+        report["pipeline"]["partial_gap_ms"]["max"],
+        report["pipeline"]["partial_gap_ms"]["n"],
     );
     eprintln!(
         "pipeline decoder_rtf {}  max_audio_stall_ms {}  slowest_label_ms {}  speaker_threads {}",

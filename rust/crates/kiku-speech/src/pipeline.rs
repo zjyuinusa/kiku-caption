@@ -39,6 +39,9 @@ pub(crate) const RING_SECONDS: u64 = 20;
 pub(crate) const PREROLL: Duration = Duration::from_millis(500);
 /// Shorter open windows are not worth a partial decode.
 const MIN_PARTIAL: Duration = Duration::from_millis(200);
+/// Longest the next sentence's live text waits for the finals before it. Finals that take longer
+/// have a backlog, and live text late in order is better than none.
+const MAX_FINAL_HOLD: Duration = Duration::from_secs(2);
 /// Latency samples kept per list, so a long meeting cannot grow the metrics without bound.
 const LATENCY_SAMPLES: usize = 4_096;
 
@@ -263,6 +266,7 @@ impl LocalVadPipeline {
             partial_dirty: false,
             partials: JoinSet::new(),
             partial_rest: None,
+            final_hold: None,
             last_partial_fed: 0,
             last_partial_done: None,
             last_partial_decode: Duration::ZERO,
@@ -454,6 +458,8 @@ struct LocalWorker {
     partials: JoinSet<PartialDone>,
     /// No partial before this, for a model that paces them.
     partial_rest: Option<Instant>,
+    /// Since when live text has been held back for a final ([`MAX_FINAL_HOLD`]).
+    final_hold: Option<Instant>,
     /// Audio clock (`fed`) at the start of the last partial decode; no new audio, no partial.
     last_partial_fed: u64,
     /// When the last partial decode finished, and how long it took (both drive the pacing).
@@ -718,8 +724,12 @@ impl LocalWorker {
         // The next sentence's live text replaces the line of the one before, so it waits for that
         // final: shown earlier, the finished sentence would vanish and then come back.
         if self.model.steady_partials() && (!self.finals.is_empty() || !self.queue.is_empty()) {
-            lock(&self.shared.metrics).skipped_cycles += 1;
-            return;
+            if self.final_hold.get_or_insert_with(Instant::now).elapsed() < MAX_FINAL_HOLD {
+                lock(&self.shared.metrics).skipped_cycles += 1;
+                return;
+            }
+        } else {
+            self.final_hold = None;
         }
         let end = self.fed;
         let start = open_start.max(end.saturating_sub(samples_of(Duration::from_secs(RING_SECONDS))));
@@ -1577,11 +1587,13 @@ mod tests {
         session.stop().await;
     }
 
-    /// Refreshes at a steady pace; the final (the whole-buffer decode) is slow, the partial is not.
-    struct Steady;
+    /// Refreshes at a steady pace; a final decodes until `hold` is cleared, a partial at once.
+    struct Steady(Arc<AtomicBool>);
     impl OfflineTranscriber for Steady {
         fn transcribe(&self, _: &[f32]) -> Result<String, SpeechError> {
-            std::thread::sleep(Duration::from_millis(300));
+            while self.0.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
             Ok("final".into())
         }
         fn transcribe_partial(&self, samples: &[f32]) -> Result<String, SpeechError> {
@@ -1594,7 +1606,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_steady_model_shows_the_next_sentence_only_after_the_previous_final() {
-        let p = pipeline(Arc::new(Steady), LocalVadOptions { partial_interval: Duration::from_millis(40), ..Default::default() });
+        let hold = Arc::new(AtomicBool::new(true));
+        let p = pipeline(Arc::new(Steady(hold.clone())), LocalVadOptions { partial_interval: Duration::from_millis(40), ..Default::default() });
         let (tx, rx) = mpsc::channel::<Result<Arc<[i16]>, String>>(8);
         let (ev_tx, mut ev_rx) = mpsc::unbounded_channel();
         let session = p.start(rx, "ja", ev_tx).await.unwrap();
@@ -1607,14 +1620,24 @@ mod tests {
         // The first sentence closes and the next one starts at once, while its final still decodes.
         tx.send(Ok(silence(8_000))).await.unwrap();
         tx.send(Ok(speech(1000, 16_000))).await.unwrap();
+        // While the final is held, only partials of the first sentence may arrive (16000 samples).
+        let _ = tokio::time::timeout(Duration::from_millis(500), async {
+            while let Some(event) = ev_rx.recv().await {
+                match event {
+                    CaptionEvent::Final { .. } => panic!("the final is held"),
+                    CaptionEvent::Partial { partial_text, .. } => assert_eq!(partial_text, "16000", "the next sentence came before the final"),
+                    _ => {}
+                }
+            }
+        })
+        .await;
+        hold.store(false, Ordering::SeqCst);
         let mut order = Vec::new();
         tokio::time::timeout(Duration::from_secs(3), async {
             while order.len() < 2 {
                 match ev_rx.recv().await {
                     Some(CaptionEvent::Final { .. }) => order.push("final"),
-                    // Partials of the first sentence may still arrive before its silence is read.
-                    Some(CaptionEvent::Partial { .. }) if !order.is_empty() => order.push("partial"),
-                    Some(CaptionEvent::Partial { partial_text, .. }) => assert_eq!(partial_text, "16000", "the next sentence came before the final"),
+                    Some(CaptionEvent::Partial { .. }) => order.push("partial"),
                     _ => {}
                 }
             }
@@ -1622,6 +1645,22 @@ mod tests {
         .await
         .expect("a final, then live text of the next sentence");
         assert_eq!(order, ["final", "partial"]);
+        // A final that never comes must not silence live text for good.
+        hold.store(true, Ordering::SeqCst);
+        tx.send(Ok(silence(8_000))).await.unwrap();
+        tx.send(Ok(speech(1000, 20_000))).await.unwrap();
+        tokio::time::timeout(MAX_FINAL_HOLD + Duration::from_secs(3), async {
+            loop {
+                match ev_rx.recv().await {
+                    Some(CaptionEvent::Partial { partial_text, .. }) if partial_text == "28000" => break,
+                    Some(CaptionEvent::Final { .. }) => panic!("the final is held"),
+                    _ => {}
+                }
+            }
+        })
+        .await
+        .expect("live text returns although the final is stuck");
+        hold.store(false, Ordering::SeqCst);
         drop(tx);
         session.stop().await;
     }

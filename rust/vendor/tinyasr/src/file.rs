@@ -263,11 +263,11 @@ impl Transcription<'_> {
     /// KikuCaption patch: the text of all the audio pushed so far, for live captions of a sentence that is still being
     /// spoken. One full-context pass, where the pieces of [`Iterator::next`] also read the end-of-turn head (an encoder
     /// pass of its own) at each pause and at the end: live text does not need to know whether the speaker has finished.
-    /// So the last word carries no plain full stop and no "...". It gives out no piece, and can be called again after
+    /// So the last word loses a plain full stop, and no "..." is added. It gives out no piece, and can be called again after
     /// more [`Self::push`]: the VAD goes on from where it stopped. At most [`crate::PREVIEW_SECONDS`] of audio: None
     /// beyond that, or after pieces were given out.
     pub fn preview(&mut self) -> Option<Vec<Word>> {
-        if self.open0 != 0 || self.total_frames() as i64 * FR > CAP {
+        if self.open0 != 0 || self.base_frame as i64 * FR + self.audio.len() as i64 > CAP {
             return None;
         }
         let m = self.m;

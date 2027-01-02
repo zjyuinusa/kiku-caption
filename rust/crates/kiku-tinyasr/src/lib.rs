@@ -95,7 +95,10 @@ impl TinyasrRecognizer {
         // TinyASR expects mono f32 in [-1, 1] at 16 kHz, which matches kiku-speech's own format.
         let mut t = tinyasr::Transcription::new(&self.models, &self.language, beam)
             .map_err(|e| SpeechError::new("engine", format!("TinyASR 语言初始化失败：{e}")))?;
-        self.apply_hotwords(&mut t);
+        if beam > 1 {
+            // Only the beam search reads them; building them for every greedy partial is wasted work.
+            self.apply_hotwords(&mut t);
+        }
         t.push(samples);
         Ok(t)
     }

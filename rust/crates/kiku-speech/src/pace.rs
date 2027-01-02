@@ -42,7 +42,7 @@ pub fn partial_wait(interval: Duration, last_decode: Duration, sentence: Duratio
 
 /// The wait of a model with a cheap live decode ([`crate::OfflineTranscriber::steady_partials`]):
 /// one partial per interval, counted from start to start, at any sentence length. It rests at
-/// least as long as the last decode took, so a slow machine spends at most half a core on partials.
+/// least as long as the last decode took, so partials run at most half of the time.
 pub fn steady_wait(interval: Duration, last_decode: Duration) -> Duration {
     interval.saturating_sub(last_decode).max(last_decode)
 }

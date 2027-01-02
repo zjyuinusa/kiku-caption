@@ -72,10 +72,32 @@ fn synthesized_ja_and_en_are_recognized() {
     let out = required_dir("KIKU_TTS_OUT");
     let en = load("en", "en-ru-uk.tzf");
     let ja = load("ja", "ja.tzf");
-    let en_text = en.transcribe(&wav_f32_16k(&out.join("en-0.wav"))).unwrap();
-    let ja_text = ja.transcribe(&wav_f32_16k(&out.join("ja-3.wav"))).unwrap();
+    let en_wav = wav_f32_16k(&out.join("en-0.wav"));
+    let ja_wav = wav_f32_16k(&out.join("ja-3.wav"));
+    let en_text = en.transcribe(&en_wav).unwrap();
+    let ja_text = ja.transcribe(&ja_wav).unwrap();
     eprintln!("en ASR: {en_text}");
     eprintln!("ja ASR: {ja_text}");
     assert!(heard(&en_text, &["push", "talk", "interpretation", "test", "this"]), "en ASR missed the sentence: {en_text}");
     assert!(heard(&ja_text, &["通訳", "試聴", "押して", "話す", "これ"]), "ja ASR missed the sentence: {ja_text}");
+    for (model, wav, text) in [(&en, &en_wav, &en_text), (&ja, &ja_wav, &ja_text)] {
+        let live = model.transcribe_partial(wav).unwrap();
+        eprintln!("live: {live}");
+        // The same sentence, apart from a few words the cheaper search hears differently.
+        let chars = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<Vec<_>>();
+        let (live_chars, final_chars) = (chars(&live), chars(text));
+        assert!(live_chars.len() * 10 >= final_chars.len() * 7, "live text lost part of the sentence: {live} / {text}");
+        assert!(!live.ends_with(['.', '。']), "live text closed the sentence: {live}");
+        // Nothing to hear, too short, not a whole number of frames, longer than one pass takes.
+        assert_eq!(model.transcribe_partial(&[]).unwrap(), "");
+        assert_eq!(model.transcribe_partial(&[0.0; 100]).unwrap(), "");
+        assert_eq!(model.transcribe_partial(&vec![0.0; 32_000]).unwrap(), "");
+        for n in [3_200, 3_201, 16_039] {
+            model.transcribe_partial(&wav[..n]).unwrap();
+        }
+        for n in [20 * 16_000, 20 * 16_000 + 1, 25 * 16_000] {
+            let long: Vec<f32> = wav.iter().copied().cycle().take(n).collect();
+            assert!(!model.transcribe_partial(&long).unwrap().is_empty());
+        }
+    }
 }

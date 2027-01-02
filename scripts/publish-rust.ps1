@@ -58,6 +58,20 @@ $loader = Join-Path (Split-Path $exe) "WebView2Loader.dll"
 if (-not (Test-Path $loader)) { throw "Missing $loader" }
 Copy-Item $loader $stage
 
+# Every DLL the exe imports must ship next to it or come with Windows. Toolchain DLLs such as
+# libstdc++-6.dll are on a developer's PATH, so a missing one only shows up on other PCs.
+$objdump = Join-Path (Split-Path (Split-Path (Split-Path $bash))) "ucrt64/bin/objdump.exe"
+if (-not (Test-Path $objdump)) { throw "Missing $objdump" }
+$imports = @(& $objdump -p (Join-Path $stage "KikuCaption.exe") |
+  ForEach-Object { if ($_ -match 'DLL Name:\s*(\S+)') { $Matches[1].ToLowerInvariant() } } | Sort-Object -Unique)
+if ($imports.Count -eq 0) { throw "Could not read the DLL imports of KikuCaption.exe" }
+$unshipped = @($imports | Where-Object {
+  $_ -notmatch '^(api|ext)-ms-' -and
+  -not (Test-Path (Join-Path $stage $_)) -and
+  -not (Test-Path (Join-Path $env:SystemRoot "System32/$_"))
+})
+if ($unshipped.Count -gt 0) { throw "KikuCaption.exe needs DLLs that are not in the package: $($unshipped -join ', ')" }
+
 Set-Content -Path (Join-Path $stage "edition.txt") -Value $Edition -Encoding ascii
 
 $ffmpeg = Join-Path $repo "tools/ffmpeg"

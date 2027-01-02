@@ -107,6 +107,9 @@ fn main() {
     // 54412), so let the MinGW assembler relax aligned vector moves on stack slots.
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
         build.flag("-Wa,-muse-unaligned-vector-move");
+        // KikuCaption patch: link the C++ runtime into the executable. Users do not have the
+        // MinGW libstdc++-6.dll, and without it the app cannot start.
+        build.cpp_link_stdlib_static(true);
     }
     // Intra-op GEMM parallelism (feature `gemm-threads`): compile the persistent
     // pool in the shim. Off otherwise, so the shim has no threading code at all.

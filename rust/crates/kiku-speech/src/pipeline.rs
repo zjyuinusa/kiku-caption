@@ -715,6 +715,12 @@ impl LocalWorker {
             lock(&self.shared.metrics).skipped_cycles += 1;
             return;
         }
+        // The next sentence's live text replaces the line of the one before, so it waits for that
+        // final: shown earlier, the finished sentence would vanish and then come back.
+        if self.model.steady_partials() && (!self.finals.is_empty() || !self.queue.is_empty()) {
+            lock(&self.shared.metrics).skipped_cycles += 1;
+            return;
+        }
         let end = self.fed;
         let start = open_start.max(end.saturating_sub(samples_of(Duration::from_secs(RING_SECONDS))));
         let min_partial = samples_of(MIN_PARTIAL);
@@ -731,7 +737,12 @@ impl LocalWorker {
         let since = self.last_partial_done.map(|t| t.elapsed());
         let interval = self.partial_interval.max(self.model.min_partial_interval());
         let sentence = Duration::from_secs_f64(end.saturating_sub(open_start) as f64 / f64::from(SAMPLE_RATE));
-        if !pace::should_start_partial(first, new_audio, false, since, interval, self.last_partial_decode, sentence) {
+        let wait = if self.model.steady_partials() {
+            pace::steady_wait(interval, self.last_partial_decode)
+        } else {
+            pace::partial_wait(interval, self.last_partial_decode, sentence)
+        };
+        if !pace::should_start_partial(first, new_audio, false, since, wait) {
             return;
         }
         let pcm = self.log.slice(start, end);
@@ -1562,6 +1573,55 @@ mod tests {
         })
         .await;
         assert!(second.is_ok(), "first partial of the next sentence was delayed by the later-partial floor");
+        drop(tx);
+        session.stop().await;
+    }
+
+    /// Refreshes at a steady pace; the final (the whole-buffer decode) is slow, the partial is not.
+    struct Steady;
+    impl OfflineTranscriber for Steady {
+        fn transcribe(&self, _: &[f32]) -> Result<String, SpeechError> {
+            std::thread::sleep(Duration::from_millis(300));
+            Ok("final".into())
+        }
+        fn transcribe_partial(&self, samples: &[f32]) -> Result<String, SpeechError> {
+            Ok(samples.len().to_string())
+        }
+        fn steady_partials(&self) -> bool {
+            true
+        }
+    }
+
+    #[tokio::test]
+    async fn a_steady_model_shows_the_next_sentence_only_after_the_previous_final() {
+        let p = pipeline(Arc::new(Steady), LocalVadOptions { partial_interval: Duration::from_millis(40), ..Default::default() });
+        let (tx, rx) = mpsc::channel::<Result<Arc<[i16]>, String>>(8);
+        let (ev_tx, mut ev_rx) = mpsc::unbounded_channel();
+        let session = p.start(rx, "ja", ev_tx).await.unwrap();
+        tx.send(Ok(speech(1000, 16_000))).await.unwrap();
+        assert!(tokio::time::timeout(Duration::from_secs(2), async {
+            while !matches!(ev_rx.recv().await, Some(CaptionEvent::Partial { .. })) {}
+        })
+        .await
+        .is_ok());
+        // The first sentence closes and the next one starts at once, while its final still decodes.
+        tx.send(Ok(silence(8_000))).await.unwrap();
+        tx.send(Ok(speech(1000, 16_000))).await.unwrap();
+        let mut order = Vec::new();
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while order.len() < 2 {
+                match ev_rx.recv().await {
+                    Some(CaptionEvent::Final { .. }) => order.push("final"),
+                    // Partials of the first sentence may still arrive before its silence is read.
+                    Some(CaptionEvent::Partial { .. }) if !order.is_empty() => order.push("partial"),
+                    Some(CaptionEvent::Partial { partial_text, .. }) => assert_eq!(partial_text, "16000", "the next sentence came before the final"),
+                    _ => {}
+                }
+            }
+        })
+        .await
+        .expect("a final, then live text of the next sentence");
+        assert_eq!(order, ["final", "partial"]);
         drop(tx);
         session.stop().await;
     }

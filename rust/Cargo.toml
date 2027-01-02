@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-exclude = ["vendor/fxtranslate"]
+exclude = ["vendor/fxtranslate", "vendor/tinyasr"]
 members = [
   "crates/kiku-core",
   "crates/kiku-storage",

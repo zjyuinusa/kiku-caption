@@ -40,15 +40,21 @@ pub fn partial_wait(interval: Duration, last_decode: Duration, sentence: Duratio
     }
 }
 
-/// Whether a new partial decode should start.
+/// The wait of a model with a cheap live decode ([`crate::OfflineTranscriber::steady_partials`]):
+/// one partial per interval, counted from start to start, at any sentence length. It rests at
+/// least as long as the last decode took, so a slow machine spends at most half a core on partials.
+pub fn steady_wait(interval: Duration, last_decode: Duration) -> Duration {
+    interval.saturating_sub(last_decode).max(last_decode)
+}
+
+/// Whether a new partial decode should start. `since_last` counts from the end of the last decode;
+/// `wait` is [`partial_wait`] or [`steady_wait`].
 pub fn should_start_partial(
     first_of_sentence: bool,
     new_audio: bool,
     busy: bool,
     since_last: Option<Duration>,
-    interval: Duration,
-    last_decode: Duration,
-    sentence: Duration,
+    wait: Duration,
 ) -> bool {
     if busy || !new_audio {
         return false;
@@ -61,7 +67,7 @@ pub fn should_start_partial(
     let Some(since) = since_last else {
         return true;
     };
-    since >= partial_wait(interval, last_decode, sentence)
+    since >= wait
 }
 
 #[cfg(test)]
@@ -70,26 +76,26 @@ mod tests {
 
     #[test]
     fn first_partial_starts_as_soon_as_there_is_new_audio() {
-        assert!(should_start_partial(true, true, false, None, Duration::from_secs(1), Duration::ZERO, Duration::ZERO));
-        assert!(!should_start_partial(true, false, false, None, Duration::from_secs(1), Duration::ZERO, Duration::ZERO));
-        assert!(!should_start_partial(true, true, true, None, Duration::from_secs(1), Duration::ZERO, Duration::ZERO));
+        assert!(should_start_partial(true, true, false, None, Duration::from_secs(1)));
+        assert!(!should_start_partial(true, false, false, None, Duration::from_secs(1)));
+        assert!(!should_start_partial(true, true, true, None, Duration::from_secs(1)));
     }
 
     #[test]
     fn a_first_partial_that_showed_no_text_is_not_repeated_at_once() {
         let interval = Duration::from_secs(1);
-        assert!(!should_start_partial(true, true, false, Some(Duration::from_millis(60)), interval, Duration::from_millis(60), Duration::ZERO));
-        assert!(should_start_partial(true, true, false, Some(FIRST_RETRY), interval, Duration::from_millis(60), Duration::ZERO));
+        assert!(!should_start_partial(true, true, false, Some(Duration::from_millis(60)), partial_wait(interval, Duration::from_millis(60), Duration::ZERO)));
+        assert!(should_start_partial(true, true, false, Some(FIRST_RETRY), partial_wait(interval, Duration::from_millis(60), Duration::ZERO)));
         // The interval of later partials still does not apply to the first one.
-        assert!(should_start_partial(true, true, false, Some(Duration::from_millis(300)), interval, Duration::from_millis(900), Duration::ZERO));
+        assert!(should_start_partial(true, true, false, Some(Duration::from_millis(300)), partial_wait(interval, Duration::from_millis(900), Duration::ZERO)));
     }
 
     #[test]
     fn later_partials_wait_for_the_interval_and_skip_silence() {
         let interval = Duration::from_secs(1);
-        assert!(!should_start_partial(false, true, false, Some(Duration::from_millis(400)), interval, Duration::from_millis(80), Duration::ZERO));
-        assert!(should_start_partial(false, true, false, Some(Duration::from_secs(1)), interval, Duration::from_millis(80), Duration::ZERO));
-        assert!(!should_start_partial(false, false, false, Some(Duration::from_secs(2)), interval, Duration::from_millis(80), Duration::ZERO));
+        assert!(!should_start_partial(false, true, false, Some(Duration::from_millis(400)), partial_wait(interval, Duration::from_millis(80), Duration::ZERO)));
+        assert!(should_start_partial(false, true, false, Some(Duration::from_secs(1)), partial_wait(interval, Duration::from_millis(80), Duration::ZERO)));
+        assert!(!should_start_partial(false, false, false, Some(Duration::from_secs(2)), partial_wait(interval, Duration::from_millis(80), Duration::ZERO)));
     }
 
     #[test]
@@ -121,8 +127,20 @@ mod tests {
         let interval = Duration::from_secs(1);
         let slow = Duration::from_millis(1800);
         let sentence = Duration::from_secs(12);
-        assert!(!should_start_partial(false, true, false, Some(Duration::from_millis(1700)), interval, slow, sentence));
-        assert!(should_start_partial(false, true, false, Some(slow), interval, slow, sentence));
+        assert!(!should_start_partial(false, true, false, Some(Duration::from_millis(1700)), partial_wait(interval, slow, sentence)));
+        assert!(should_start_partial(false, true, false, Some(slow), partial_wait(interval, slow, sentence)));
+    }
+
+    #[test]
+    fn a_steady_model_refreshes_once_per_interval_at_any_length() {
+        let interval = Duration::from_secs(1);
+        for ms in [20, 100, 400] {
+            let decode = Duration::from_millis(ms);
+            assert_eq!(steady_wait(interval, decode) + decode, interval);
+        }
+        // A slow machine rests as long as it decodes.
+        assert_eq!(steady_wait(interval, Duration::from_millis(800)), Duration::from_millis(800));
+        assert_eq!(steady_wait(interval, Duration::from_secs(3)), Duration::from_secs(3));
     }
 
     #[test]
@@ -130,8 +148,8 @@ mod tests {
         let interval = Duration::from_secs(1);
         let decode = Duration::from_millis(120);
         let since = Some(Duration::from_millis(1200));
-        assert!(should_start_partial(false, true, false, since, interval, decode, Duration::from_millis(500)));
-        assert!(!should_start_partial(false, true, false, since, interval, decode, Duration::from_secs(8)));
-        assert!(should_start_partial(false, true, false, Some(Duration::from_millis(1900)), interval, decode, Duration::from_secs(8)));
+        assert!(should_start_partial(false, true, false, since, partial_wait(interval, decode, Duration::from_millis(500))));
+        assert!(!should_start_partial(false, true, false, since, partial_wait(interval, decode, Duration::from_secs(8))));
+        assert!(should_start_partial(false, true, false, Some(Duration::from_millis(1900)), partial_wait(interval, decode, Duration::from_secs(8))));
     }
 }

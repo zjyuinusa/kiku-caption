@@ -9,8 +9,10 @@
 //!   [`tinyasr::Transcription::set_context_phrases`]. Results are used as decoded (no rewrites).
 //! * **Language.** Picked once at load time; TinyASR models are either single-language or carry
 //!   a handful of related languages inside one file, and each decode names the one to recognize.
-//! * **Live partials.** A partial is one full-context decode of the whole open sentence, the
-//!   same way as the other segment models; the closed segment is decoded once more for the final.
+//! * **Live partials.** A partial is one greedy full-context pass over the whole open sentence
+//!   ([`tinyasr::Transcription::preview`]), without the end-of-turn checks of the final decode,
+//!   which cost at least one more encoder pass each. The closed segment is decoded once more with
+//!   the default beam for the final.
 
 use kiku_core::LocalModelType;
 use kiku_speech::{OfflineTranscriber, SpeechError};
@@ -89,14 +91,17 @@ impl TinyasrRecognizer {
         }
     }
 
-    fn decode(&self, samples: &[f32], beam: usize) -> Result<String, SpeechError> {
+    fn start(&self, samples: &[f32], beam: usize) -> Result<tinyasr::Transcription<'_>, SpeechError> {
         // TinyASR expects mono f32 in [-1, 1] at 16 kHz, which matches kiku-speech's own format.
         let mut t = tinyasr::Transcription::new(&self.models, &self.language, beam)
             .map_err(|e| SpeechError::new("engine", format!("TinyASR 语言初始化失败：{e}")))?;
         self.apply_hotwords(&mut t);
-        if !samples.is_empty() {
-            t.push(samples);
-        }
+        t.push(samples);
+        Ok(t)
+    }
+
+    fn decode(&self, samples: &[f32], beam: usize) -> Result<String, SpeechError> {
+        let mut t = self.start(samples, beam)?;
         t.finish();
         let mut words = Vec::new();
         for piece in &mut t {
@@ -124,9 +129,15 @@ impl OfflineTranscriber for TinyasrRecognizer {
     }
 
     fn transcribe_partial(&self, samples: &[f32]) -> Result<String, SpeechError> {
-        // Greedy whole-window decode for live text: one consistent hypothesis, cheaper than the
-        // beam pass. The closed segment is still decoded once with the default beam.
-        self.decode(samples, 1)
+        // `None`: longer than one pass can take; decode it in pieces like a recording.
+        match self.start(samples, 1)?.preview() {
+            Some(words) => Ok(join_words(words)),
+            None => self.decode(samples, 1),
+        }
+    }
+
+    fn steady_partials(&self) -> bool {
+        true
     }
 
     fn set_hotwords(&self, hotwords: &[String]) {

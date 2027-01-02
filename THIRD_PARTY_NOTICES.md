@@ -22,7 +22,7 @@ KikuCaption 使用以下第三方组件。各组件版权归其作者所有，�
 | fxtranslate（`gregtatum/translations` 的 Rust 引擎，原生运行 Firefox 翻译模型；源码复制到 `rust/vendor/fxtranslate/`，只改了 `src/gemmology_shim.cpp` 的 64 字节对齐分配以适配 Windows GNU，见 `PATCH.md`） | 0.5.1 | MPL-2.0 |
 | gemmology / xsimd（fxtranslate 自带的 int8 SIMD 内核与头文件，位于 `rust/vendor/fxtranslate/vendor/`） | gemmology 0.1 / xsimd（随 fxtranslate 0.5.1） | MIT / BSD-3-Clause |
 | realfft / rustfft（日语离线 CTC 热词识别的 fbank 前端） | 3.5.1 / 6.4.1 | MIT / MIT OR Apache-2.0 |
-| tinyasr（`dkaraush/tinyasr`，INT4 Zipformer 轻量本地识别；运行时读取 `.tzf` 模型文件） | git `c2e03f2` | Apache-2.0 |
+| tinyasr（`dkaraush/tinyasr`，INT4 Zipformer 轻量本地识别；运行时读取 `.tzf` 模型文件；源码复制到 `rust/vendor/tinyasr/`，只增加了实时字幕用的 `Transcription::preview`，见其中的 `PATCH.md`） | git `c2e03f2` | Apache-2.0 |
 | flate2（下载 `.tzf.gz` 模型后在本地解压；miniz_oxide 纯 Rust 后端） | 1 | MIT OR Apache-2.0 |
 | Svelte（前端，编译后嵌入 exe） | 5.60.2 | MIT |
 | @tauri-apps/api | 2.13.0 | MIT OR Apache-2.0 |

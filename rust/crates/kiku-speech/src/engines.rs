@@ -37,6 +37,13 @@ pub trait OfflineTranscriber: Send + Sync {
         Duration::ZERO
     }
 
+    /// True for a model whose live decode is cheap enough to refresh at the configured interval
+    /// however long the sentence gets. Otherwise the wait grows with the sentence
+    /// ([`crate::pace`]).
+    fn steady_partials(&self) -> bool {
+        false
+    }
+
     /// Live partial of one whole open window: always a single decode of all `samples`, so its
     /// text is consistent on its own (never spliced onto an earlier partial). The default runs
     /// [`Self::transcribe`]; a model may use a cheaper decode for live text, the final still

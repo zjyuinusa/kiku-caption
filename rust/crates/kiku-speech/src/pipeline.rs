@@ -662,6 +662,11 @@ impl LocalWorker {
             self.emit_final(done);
         }
         self.launch_final();
+        if self.finals.is_empty() {
+            // Caught up. Reset here and not only in `kick_partial`, which does not run between
+            // sentences: a later hold would otherwise count from this one.
+            self.final_hold = None;
+        }
     }
 
     fn emit_final(&mut self, done: FinalDone) {
@@ -728,8 +733,6 @@ impl LocalWorker {
                 lock(&self.shared.metrics).skipped_cycles += 1;
                 return;
             }
-        } else {
-            self.final_hold = None;
         }
         let end = self.fed;
         let start = open_start.max(end.saturating_sub(samples_of(Duration::from_secs(RING_SECONDS))));
@@ -1591,7 +1594,9 @@ mod tests {
     struct Steady(Arc<AtomicBool>);
     impl OfflineTranscriber for Steady {
         fn transcribe(&self, _: &[f32]) -> Result<String, SpeechError> {
-            while self.0.load(Ordering::SeqCst) {
+            // Bounded, so a failing test ends instead of waiting for this thread forever.
+            let started = Instant::now();
+            while self.0.load(Ordering::SeqCst) && started.elapsed() < Duration::from_secs(15) {
                 std::thread::sleep(Duration::from_millis(5));
             }
             Ok("final".into())
@@ -1660,6 +1665,51 @@ mod tests {
         })
         .await
         .expect("live text returns although the final is stuck");
+        hold.store(false, Ordering::SeqCst);
+        drop(tx);
+        session.stop().await;
+    }
+
+    #[tokio::test]
+    async fn a_hold_that_ended_between_sentences_does_not_shorten_a_later_one() {
+        let hold = Arc::new(AtomicBool::new(true));
+        let p = pipeline(Arc::new(Steady(hold.clone())), LocalVadOptions { partial_interval: Duration::from_millis(40), ..Default::default() });
+        let (tx, rx) = mpsc::channel::<Result<Arc<[i16]>, String>>(8);
+        let (ev_tx, mut ev_rx) = mpsc::unbounded_channel();
+        let session = p.start(rx, "ja", ev_tx).await.unwrap();
+        // Two sentences close while the first final is held, then both finals arrive in silence.
+        for _ in 0..2 {
+            tx.send(Ok(speech(1000, 16_000))).await.unwrap();
+            // Time for the live decode to finish, so the second sentence really starts a hold.
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            tx.send(Ok(silence(8_000))).await.unwrap();
+        }
+        hold.store(false, Ordering::SeqCst);
+        let mut finals = 0;
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while finals < 2 {
+                finals += usize::from(matches!(ev_rx.recv().await, Some(CaptionEvent::Final { .. })));
+            }
+        })
+        .await
+        .expect("both finals");
+        tokio::time::sleep(MAX_FINAL_HOLD).await;
+        // The next hold must last its full time. The sentence after it is longer, to tell them apart.
+        hold.store(true, Ordering::SeqCst);
+        tx.send(Ok(speech(1000, 16_000))).await.unwrap();
+        tx.send(Ok(silence(8_000))).await.unwrap();
+        tx.send(Ok(speech(1000, 20_000))).await.unwrap();
+        let early = tokio::time::timeout(MAX_FINAL_HOLD / 2, async {
+            loop {
+                if let Some(CaptionEvent::Partial { partial_text, .. }) = ev_rx.recv().await
+                    && partial_text == "28000"
+                {
+                    break;
+                }
+            }
+        })
+        .await;
+        assert!(early.is_err(), "live text was released early");
         hold.store(false, Ordering::SeqCst);
         drop(tx);
         session.stop().await;

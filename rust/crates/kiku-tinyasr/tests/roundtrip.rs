@@ -64,6 +64,22 @@ fn heard(text: &str, needles: &[&str]) -> bool {
 }
 
 #[test]
+fn preview_takes_at_most_its_documented_length() {
+    if !enabled() {
+        eprintln!("skipped: set KIKU_SHERPA_REAL=1");
+        return;
+    }
+    let dir = required_dir("KIKU_TINYASR_DIR");
+    let models = tinyasr::Models::load_file(dir.join("ja.tzf"), dir.join("silero_vad.onnx")).unwrap();
+    let limit = (tinyasr::PREVIEW_SECONDS * tinyasr::SAMPLE_RATE) as usize;
+    for (n, fits) in [(limit, true), (limit + 1, false)] {
+        let mut t = tinyasr::Transcription::new(&models, "ja", 1).unwrap();
+        t.push(&vec![0.0; n]);
+        assert_eq!(t.preview().is_some(), fits, "{n} samples");
+    }
+}
+
+#[test]
 fn synthesized_ja_and_en_are_recognized() {
     if !enabled() {
         eprintln!("skipped: set KIKU_SHERPA_REAL=1");

@@ -360,7 +360,9 @@ mod tests {
         for e in ModelCatalog::entries() {
             let id = &e.component_id;
             assert!(!e.family.is_empty(), "{id}");
-            assert!(!e.size_label.is_empty() || matches!(e.kind, ComponentKind::VadModel | ComponentKind::SpeakerModel), "{id}");
+            // The Firefox bundle is several small models, so it has no single size name.
+            let unnamed = matches!(e.kind, ComponentKind::VadModel | ComponentKind::SpeakerModel) || id == crate::FIREFOX_TRANSLATIONS;
+            assert!(!e.size_label.is_empty() || unnamed, "{id}");
             assert!(["fast", "medium", "slow"].contains(&e.speed.as_str()), "{id}");
             assert_eq!(e.streaming, e.is_streaming(), "{id}");
             assert!(e.languages.iter().all(|l| kiku_core::LOCAL_LANGUAGES.contains(&l.as_str())), "{id}");

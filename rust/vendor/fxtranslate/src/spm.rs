@@ -294,9 +294,12 @@ impl SpmVocab {
     }
 
     /// Decode token ids back to text: concatenate pieces, turn `▁` into spaces,
-    /// strip the leading space, and skip control/unknown pieces.
+    /// strip the leading space, and skip control/unknown pieces. Runs of `<0xNN>`
+    /// byte pieces are joined back into the characters they spell; bytes that do not
+    /// form valid UTF-8 are dropped.
     pub fn decode(&self, ids: &[u32]) -> String {
         let mut out = String::new();
+        let mut bytes: Vec<u8> = Vec::new();
         for &id in ids {
             let t = self
                 .types
@@ -306,13 +309,22 @@ impl SpmVocab {
             if t == PieceType::Control || t == PieceType::Unknown {
                 continue;
             }
+            if t == PieceType::Byte {
+                if let Some(b) = parse_byte_piece(self.piece(id)) {
+                    bytes.push(b);
+                    continue;
+                }
+            }
+            push_utf8(&mut out, &mut bytes);
             out.push_str(self.piece(id));
         }
+        push_utf8(&mut out, &mut bytes);
         out.replace(SPACE, " ").trim_start().to_string()
     }
 
     /// Like [`decode`](Self::decode), but also returns each input id's byte range
-    /// in the returned string. The string is byte-identical to `decode`. Control
+    /// in the returned string. The string is byte-identical to `decode`, except that
+    /// byte pieces keep their `<0xNN>` spelling here. Control
     /// and unknown pieces contribute no text, so their range is empty (a
     /// zero-length span at the position they would have occupied) — this keeps the
     /// returned vector aligned one-to-one with `ids`, so a caller can index it by
@@ -547,6 +559,14 @@ impl Normalizer {
 
         String::from_utf8_lossy(&out).into_owned()
     }
+}
+
+/// Appends the valid UTF-8 in `bytes` to `out` (invalid sequences are dropped) and clears it.
+fn push_utf8(out: &mut String, bytes: &mut Vec<u8>) {
+    for chunk in bytes.utf8_chunks() {
+        out.push_str(chunk.valid());
+    }
+    bytes.clear();
 }
 
 /// Parse a `<0xNN>` byte-piece string into its raw byte value.

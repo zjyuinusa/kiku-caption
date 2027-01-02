@@ -322,6 +322,31 @@ mod tests {
         assert_eq!(engine_backend(), "scalar");
     }
 
+    /// Rare characters come out of the model as `<0xNN>` byte pieces. They must reach the caption
+    /// as characters (local patch of the vendored crate, see its PATCH.md).
+    #[test]
+    fn byte_pieces_are_joined_into_characters() {
+        // A SentencePiece vocabulary: repeated field 1 = { 1: piece, 2: score, 3: type }.
+        let mut proto = Vec::new();
+        let mut add = |piece: &str, kind: u8| {
+            let mut msg = vec![0x0A, piece.len() as u8];
+            msg.extend_from_slice(piece.as_bytes());
+            msg.extend_from_slice(&[0x15, 0, 0, 0, 0, 0x18, kind]);
+            proto.extend_from_slice(&[0x0A, msg.len() as u8]);
+            proto.extend_from_slice(&msg);
+        };
+        add("\u{2581}a", 1);
+        add("b", 1);
+        for byte in "蚯蚓".bytes() {
+            add(&format!("<0x{byte:02X}>"), 6);
+        }
+        let vocab = fxtranslate::spm::SpmVocab::from_bytes(&proto);
+        assert_eq!(vocab.decode(&[0, 2, 3, 4, 5, 6, 7, 1]), "a蚯蚓b");
+        assert_eq!(vocab.decode(&[2, 3, 4]), "蚯");
+        // A character cut off half way is dropped; the text around it stays.
+        assert_eq!(vocab.decode(&[0, 2, 3, 1]), "ab");
+    }
+
     #[test]
     fn traditional_chinese_source_is_detected_and_simplified_is_not() {
         // A real Traditional sentence and a short Traditional one are refused.

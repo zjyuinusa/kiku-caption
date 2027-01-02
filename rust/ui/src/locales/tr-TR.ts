@@ -438,7 +438,7 @@ const strings: Record<string, string> = {
   "Subtitle.SampleOriginal": "Bu bir örnek altyazıdır.",
   "Subtitle.SampleTranslation": "Bu, örnek bir altyazının çevirisidir.",
   "Subtitle.SamplePartial": "Geçici metin tanınıyor…",
-  "Home.NoTranslationNeeded": "Çeviri gerekmez: ",
+  "Home.NoTranslationNeeded": "Çeviri gerekmez",
   "Session.State.Idle": "Boşta",
   "Session.State.Preflight": "Ön denetim",
   "Session.State.Starting": "Başlatılıyor",

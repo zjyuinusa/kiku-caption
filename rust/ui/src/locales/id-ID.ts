@@ -438,7 +438,7 @@ const strings: Record<string, string> = {
   "Subtitle.SampleOriginal": "Ini teks contoh.",
   "Subtitle.SampleTranslation": "Ini terjemahan teks contoh.",
   "Subtitle.SamplePartial": "Teks sementara sedang dikenali…",
-  "Home.NoTranslationNeeded": "Terjemahan tidak diperlukan: ",
+  "Home.NoTranslationNeeded": "Terjemahan tidak diperlukan",
   "Session.State.Idle": "Diam",
   "Session.State.Preflight": "Pemeriksaan awal",
   "Session.State.Starting": "Memulai",

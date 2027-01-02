@@ -438,7 +438,7 @@ const strings: Record<string, string> = {
   "Subtitle.SampleOriginal": "यह एक नमूना कैप्शन है।",
   "Subtitle.SampleTranslation": "यह नमूना कैप्शन का अनुवाद है।",
   "Subtitle.SamplePartial": "अस्थायी पाठ पहचाना जा रहा है…",
-  "Home.NoTranslationNeeded": "अनुवाद आवश्यक नहीं: ",
+  "Home.NoTranslationNeeded": "अनुवाद आवश्यक नहीं",
   "Session.State.Idle": "निष्क्रिय",
   "Session.State.Preflight": "पूर्व जाँच",
   "Session.State.Starting": "शुरू हो रहा",

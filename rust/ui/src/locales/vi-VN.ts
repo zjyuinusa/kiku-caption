@@ -438,7 +438,7 @@ const strings: Record<string, string> = {
   "Subtitle.SampleOriginal": "Đây là phụ đề mẫu.",
   "Subtitle.SampleTranslation": "Đây là bản dịch của phụ đề mẫu.",
   "Subtitle.SamplePartial": "Chữ tạm đang được nhận dạng…",
-  "Home.NoTranslationNeeded": "Không cần dịch: ",
+  "Home.NoTranslationNeeded": "Không cần dịch",
   "Session.State.Idle": "Nhàn rỗi",
   "Session.State.Preflight": "Kiểm tra trước",
   "Session.State.Starting": "Đang bắt đầu",

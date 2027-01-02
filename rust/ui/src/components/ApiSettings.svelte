@@ -733,6 +733,15 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
     gap: 10px;
+    align-items: start;
+  }
+  /* A long option must not push the box over the next column. */
+  .grid3 .field {
+    min-width: 0;
+  }
+  .grid3 select {
+    width: 100%;
+    min-width: 0;
   }
   .grow {
     flex: 1;

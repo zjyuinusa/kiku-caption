@@ -438,7 +438,7 @@ const strings: Record<string, string> = {
   "Subtitle.SampleOriginal": "이것은 샘플 자막입니다.",
   "Subtitle.SampleTranslation": "이것은 샘플 자막의 번역입니다.",
   "Subtitle.SamplePartial": "인식 중인 임시 글…",
-  "Home.NoTranslationNeeded": "번역이 필요 없음: ",
+  "Home.NoTranslationNeeded": "번역이 필요 없음",
   "Session.State.Idle": "대기",
   "Session.State.Preflight": "사전 점검",
   "Session.State.Starting": "시작 중",

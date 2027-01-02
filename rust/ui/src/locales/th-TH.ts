@@ -438,7 +438,7 @@ const strings: Record<string, string> = {
   "Subtitle.SampleOriginal": "นี่คือคำบรรยายตัวอย่าง",
   "Subtitle.SampleTranslation": "นี่คือคำแปลของคำบรรยายตัวอย่าง",
   "Subtitle.SamplePartial": "ข้อความชั่วคราวกำลังถูกรู้จำ…",
-  "Home.NoTranslationNeeded": "ไม่ต้องแปล: ",
+  "Home.NoTranslationNeeded": "ไม่ต้องแปล",
   "Session.State.Idle": "ว่าง",
   "Session.State.Preflight": "ตรวจก่อนเริ่ม",
   "Session.State.Starting": "กำลังเริ่ม",

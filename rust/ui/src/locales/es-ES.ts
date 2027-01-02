@@ -438,7 +438,7 @@ const strings: Record<string, string> = {
   "Subtitle.SampleOriginal": "Este es un subtítulo de ejemplo.",
   "Subtitle.SampleTranslation": "Esta es la traducción de un subtítulo de ejemplo.",
   "Subtitle.SamplePartial": "Texto provisional en reconocimiento…",
-  "Home.NoTranslationNeeded": "No hace falta traducir: ",
+  "Home.NoTranslationNeeded": "No hace falta traducir",
   "Session.State.Idle": "Inactiva",
   "Session.State.Preflight": "Comprobación previa",
   "Session.State.Starting": "Iniciando",

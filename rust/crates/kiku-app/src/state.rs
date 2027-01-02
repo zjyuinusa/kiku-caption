@@ -8,7 +8,7 @@ use kiku_ai::{
 use kiku_config::api::{resolve_feature, Feature, LegacyDefaults, ResolvedFeature};
 use kiku_components::{
     model_directory, probe_sherpa_runtime, sherpa_runtime_dir, ModelCatalog, ModelCatalogEntry, ModelDownloadCoordinator,
-    ModelDownloadOptions, ModelLease, ModelUsageRegistry, ReqwestTransport, SecureDownloader, M2M100_418M, SILERO_VAD,
+    ModelDownloadOptions, ModelLease, ModelUsageRegistry, ReqwestTransport, SecureDownloader, FIREFOX_TRANSLATIONS, SILERO_VAD,
     SPEAKER_CAMPPLUS,
 };
 use kiku_config::{user_data_dir, AppConfig, DictionaryStore, SecretStore, UserSettings, UserSettingsStore};
@@ -241,14 +241,19 @@ impl AppState {
             let (store, dictionaries, settings) = (store.clone(), dictionaries.clone(), settings.clone());
             Arc::new(move |session_id| crate::minutes::session_glossary(&store, &dictionaries, &settings, session_id))
         };
-        let local_mt = Arc::new(LocalEngine::new(
-            sherpa.dir.join("onnxruntime.dll"),
-            model_dir.join("m2m100-418m-int8"),
-        ));
+        let local_mt = Arc::new(
+            LocalEngine::new(sherpa.dir.join("onnxruntime.dll"), model_dir.join("m2m100-418m-int8"))
+                .with_firefox(model_dir.join("firefox-translations")),
+        );
         let route_settings = settings.clone();
+        let model_settings = settings.clone();
+        let local_translator = LocalTranslator::with_model(
+            local_mt.clone(),
+            Arc::new(move || model_settings.lock().unwrap_or_else(|p| p.into_inner()).local_translation_model().to_string()),
+        );
         let translator: Arc<dyn Translator> = Arc::new(RoutingTranslator::new(
             Arc::new(ChatClient::new(api.clone(), keys)),
-            LocalTranslator::new(local_mt.clone()),
+            local_translator,
             Arc::new(move || route_settings.lock().unwrap_or_else(|p| p.into_inner()).uses_local_translation()),
         ));
         let translation = Some(Arc::new(TranslationQueue::start(
@@ -381,7 +386,10 @@ impl AppState {
     /// Provider, address, model and key are all usable for `feature`.
     pub(crate) fn feature_status(&self, settings: &UserSettings, feature: Feature) -> FeatureStatus {
         if feature == Feature::Translation && settings.uses_local_translation() {
-            let ok = self.runtime_present() && self.model_installed(M2M100_418M);
+            let model = settings.local_translation_model();
+            // The Firefox engine is native (no onnxruntime.dll); M2M100 needs the runtime.
+            let runtime_ok = model.eq_ignore_ascii_case(FIREFOX_TRANSLATIONS) || self.runtime_present();
+            let ok = runtime_ok && self.model_installed(model);
             return FeatureStatus { config_ok: ok, key_ok: true };
         }
         if feature == Feature::Tts && settings.uses_local_tts() {

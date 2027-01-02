@@ -10,6 +10,10 @@ pub enum MtError {
     Translate(String),
     #[error("不支持的语言：{0}")]
     Language(String),
+    #[error("这个语言对没有本机翻译模型，保留原文：{0}")]
+    UnsupportedPair(String),
+    #[error("Firefox 翻译只支持简体中文原文，繁体中文请改用 M2M100，保留原文：{0}")]
+    TraditionalChinese(String),
     #[error("本地翻译正忙，已丢弃过期请求。")]
     Dropped,
     #[error("{0}")]

@@ -218,7 +218,7 @@ class ModelsStore {
    *  mode alone: only the language picker changes that. */
   async select(m: MarketModel, languages?: string[]) {
     if (!m.installed) return;
-    if (m.kind === "translation") await this.act(() => app.update({ TranslationEngine: "Local" }));
+    if (m.kind === "translation") await this.act(() => api.selectTranslationModel(m.id));
     else if (m.kind === "asr") await this.act(() => api.selectLocalModel(m.id, languages));
     else if (m.kind === "tts" && m.id === "windows-system-voices") await this.act(() => api.selectTtsEngine("Windows"));
     else if (m.kind === "tts" && m.id === "supertonic-3") await this.act(() => api.selectTtsEngine("TtsModel"));

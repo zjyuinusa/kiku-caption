@@ -186,6 +186,20 @@ const ROWS: &[Row] = &[
         help: ["在本机翻译字幕，不需要联网和 API。", "Translates captions on this PC, offline and without an API.", "この PC で字幕を翻訳します。ネットも API も不要です。"],
     },
     Row {
+        id: FIREFOX_TRANSLATIONS,
+        family: "Firefox",
+        size_label: "7 pairs",
+        speed: "fast",
+        recommend_for: "standard",
+        tags: &["mozilla", "firefox", "translation"],
+        name: ["Firefox 翻译", "Firefox translation", "Firefox 翻訳"],
+        help: [
+            "体积小、速度快、占用内存少。支持中、英、日、韩、法、德；部分语言经英语转译，其他语言保留原文。",
+            "Small, fast and light on memory. Covers Chinese, English, Japanese, Korean, French and German; some pairs go through English, other languages keep the original text.",
+            "小さく速く、メモリも軽めです。中国語・英語・日本語・韓国語・フランス語・ドイツ語に対応。英語経由の組もあり、それ以外の言語は原文のままです。",
+        ],
+    },
+    Row {
         id: SUPERTONIC_3,
         family: "Supertonic",
         size_label: "129MB",
@@ -365,6 +379,7 @@ impl ModelCatalogEntry {
             (Some(t), _) => engine_name(t),
             (None, ComponentKind::VadModel) => "SileroVad".into(),
             (None, ComponentKind::SpeakerModel) => "SpeakerEmbedding".into(),
+            (None, ComponentKind::TranslationModel) if self.component_id == FIREFOX_TRANSLATIONS => "Firefox".into(),
             (None, ComponentKind::TranslationModel) => "M2m100".into(),
             (None, ComponentKind::TtsModel) => "Supertonic".into(),
             (None, ComponentKind::LocalAsrModel) => String::new(),

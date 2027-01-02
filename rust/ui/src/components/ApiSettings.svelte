@@ -42,7 +42,8 @@
   let busy = $state(false);
   const mtModel = $derived.by(() => {
     const all = models.models.filter((m) => m.kind === "translation" && !m.needsNewerApp);
-    return all.find((m) => m.installed) ?? all[0];
+    const chosen = app.settings?.TranslationLocalModel || "m2m100-418m";
+    return all.find((m) => m.id === chosen) ?? all.find((m) => m.installed) ?? all[0];
   });
   const localEngine = $derived(app.settings?.TranslationEngine === "Local");
   const windowsTts = $derived(

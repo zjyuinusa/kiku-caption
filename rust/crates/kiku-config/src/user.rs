@@ -12,6 +12,10 @@ use std::path::{Path, PathBuf};
 /// settings files only.
 pub const DEFAULT_LOCAL_ASR_MODEL: &str = "parakeet-tdt_ctc-0.6b-ja";
 
+/// Catalog id of the on-device translation model used when the settings name none (older files):
+/// M2M100, so nobody's current model changes.
+pub const DEFAULT_LOCAL_TRANSLATION_MODEL: &str = "m2m100-418m";
+
 /// Authentication modes shared by the translation and ASR APIs.
 pub const AUTH_MODES: [&str; 3] = ["Bearer", "ApiKeyHeader", "None"];
 
@@ -68,8 +72,11 @@ pub struct UserSettings {
     /// Last meeting type chosen in the start dialog: `single` or `group`.
     pub meeting_type: String,
     pub translation_enabled: bool,
-    /// `Api` (default, cloud OpenAI-compatible API) or `Local` (on-device M2M100).
+    /// `Api` (default, cloud OpenAI-compatible API) or `Local` (on-device model).
     pub translation_engine: String,
+    /// Catalog id of the on-device translation model (`m2m100-418m` or `firefox-translations`).
+    /// Empty (older files) means M2M100; set by `select_translation_model`, never by a general save.
+    pub translation_local_model: String,
     /// Push-to-talk speech synthesis: `Api` (default, cloud TTS), `Windows` (system voices) or
     /// `TtsModel` (a downloaded local model, reserved). Unknown values load as `Api`.
     pub tts_engine: String,
@@ -210,6 +217,7 @@ impl Default for UserSettings {
             meeting_type: "group".into(),
             translation_enabled: false,
             translation_engine: "Api".into(),
+            translation_local_model: String::new(),
             tts_engine: "Api".into(),
             tts_voices: BTreeMap::new(),
             tts_model_voices: BTreeMap::new(),
@@ -275,9 +283,15 @@ fn lenient_caption_mode<'de, D: Deserializer<'de>>(d: D) -> Result<CaptionMode, 
 }
 
 impl UserSettings {
-    /// Local on-device translation (M2M100) rather than the cloud API.
+    /// Local on-device translation (M2M100 or Firefox) rather than the cloud API.
     pub fn uses_local_translation(&self) -> bool {
         self.translation_engine.eq_ignore_ascii_case("Local")
+    }
+
+    /// Catalog id of the on-device translation model in use; empty settings mean M2M100.
+    pub fn local_translation_model(&self) -> &str {
+        let id = self.translation_local_model.trim();
+        if id.is_empty() { DEFAULT_LOCAL_TRANSLATION_MODEL } else { id }
     }
 
     /// The engine stored for `language`, or [`Self::tts_engine`] when the map has no entry.
@@ -568,6 +582,17 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unset_local_translation_model_keeps_m2m100_and_a_choice_round_trips() {
+        let mut s = UserSettings::default();
+        assert_eq!(s.local_translation_model(), DEFAULT_LOCAL_TRANSLATION_MODEL);
+        let old: UserSettings = serde_json::from_str(r#"{"TranslationEngine":"Local"}"#).unwrap();
+        assert_eq!(old.local_translation_model(), "m2m100-418m");
+        s.translation_local_model = "firefox-translations".into();
+        let back: UserSettings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back.local_translation_model(), "firefox-translations");
+    }
 
     #[test]
     fn reads_dotnet_file_and_keeps_pascal_case_on_save() {

@@ -25,6 +25,8 @@
   let licenseModel = $state<MarketModel | null>(null);
 
   const localTranslation = $derived(app.settings?.TranslationEngine === "Local");
+  /** The local translation model in use; settings without the key keep using M2M100. */
+  const translationModelId = $derived(app.settings?.TranslationLocalModel || "m2m100-418m");
   const windowsTts = $derived(
     app.settings?.TtsEngine === "Windows" || Object.values(models.windowsTts?.engines ?? {}).includes("Windows"),
   );
@@ -75,9 +77,13 @@
     return m.kind === "asr" ? activeFor(m, models.choices) : [];
   }
 
+  function activeTranslation(m: MarketModel): boolean {
+    return localTranslation && m.id === translationModelId;
+  }
+
   function inUse(m: MarketModel): boolean {
     if (!m.installed) return false;
-    if (m.kind === "translation") return localTranslation;
+    if (m.kind === "translation") return activeTranslation(m);
     if (isWindows(m)) return windowsTts;
     if (isSupertonic(m)) return ttsModel;
     const used = usedFor(m);
@@ -86,7 +92,7 @@
 
   function canSelect(m: MarketModel): boolean {
     if (!m.installed) return false;
-    if (m.kind === "translation") return !localTranslation;
+    if (m.kind === "translation") return !activeTranslation(m);
     if (isWindows(m)) return m.installed && !windowsTts;
     if (isSupertonic(m)) return m.installed && !ttsModel;
     if (m.kind !== "asr") return false;
@@ -101,7 +107,7 @@
   /** Why "uninstall" is not offered, or "" when it is. */
   function uninstallBlock(m: MarketModel): string {
     if (m.kind === "vad") return t("Market.Block.Required");
-    if (m.kind === "translation" && localTranslation) return t("Market.Block.TranslationInUse");
+    if (m.kind === "translation" && activeTranslation(m)) return t("Market.Block.TranslationInUse");
     if (isSupertonic(m) && ttsModel) return t("Market.Block.TtsInUse");
     if (app.running) return t("Market.Block.Meeting");
     if (m.inUse) return t("Market.Block.Session");

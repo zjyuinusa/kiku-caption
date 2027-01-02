@@ -906,6 +906,14 @@ mod tests {
         chosen.local_models.insert("ja".into(), kiku_components::NEMOTRON_JA.into());
         let merged = keep_api_settings(UserSettings::default(), &chosen);
         assert_eq!(merged.local_model_choice("ja"), Some(kiku_components::NEMOTRON_JA), "the model choice is owned by select_local_model");
+        let mut mt = current.clone();
+        mt.translation_local_model = kiku_components::FIREFOX_TRANSLATIONS.into();
+        let merged = keep_api_settings(UserSettings::default(), &mt);
+        assert_eq!(
+            merged.local_translation_model(),
+            kiku_components::FIREFOX_TRANSLATIONS,
+            "the translation model choice is owned by select_translation_model"
+        );
         let mut tts = current.clone();
         tts.tts_engine = "Windows".into();
         tts.tts_voices.insert("zh".into(), "Huihui".into());

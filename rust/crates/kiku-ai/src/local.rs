@@ -192,6 +192,59 @@ fn map_mt(e: MtError) -> ApiError {
 mod tests {
     use super::*;
 
+    struct FixedApi(&'static str);
+
+    #[async_trait]
+    impl Translator for FixedApi {
+        async fn translate(&self, req: &TranslationRequest) -> Result<String, ApiError> {
+            Ok(format!("api:{}:{}", self.0, req.model))
+        }
+    }
+
+    #[tokio::test]
+    async fn an_api_choice_never_reaches_the_local_engine() {
+        // The local engine points at folders that do not exist and its model closure names the
+        // Firefox engine: an API user's request must neither consult the closure nor start or
+        // load anything local, whatever the stored local model id is.
+        let engine = Arc::new(
+            LocalEngine::new(PathBuf::from("no-such-onnxruntime.dll"), PathBuf::from("no-such-m2m100"))
+                .with_firefox(PathBuf::from("no-such-firefox")),
+        );
+        let local = LocalTranslator::with_model(engine, Arc::new(|| kiku_mt::FIREFOX_MODEL_ID.to_string()));
+        let router = RoutingTranslator::new(Arc::new(FixedApi("cloud")), local, Arc::new(|| false));
+        let req = TranslationRequest {
+            text: "本日の会議を始めます。".into(),
+            source_language: "ja".into(),
+            target_language: "zh".into(),
+            model: "gpt-cloud".into(),
+            prompt_version: 2,
+            glossary: Default::default(),
+        };
+        assert_eq!(router.translate(&req).await.unwrap(), "api:cloud:gpt-cloud");
+    }
+
+    #[tokio::test]
+    async fn a_local_choice_still_uses_the_local_engine() {
+        // Same impossible folders, but now the routing chooses local: the error proves the
+        // request went to the local engine and not to the API.
+        let engine = Arc::new(
+            LocalEngine::new(PathBuf::from("no-such-onnxruntime.dll"), PathBuf::from("no-such-m2m100"))
+                .with_firefox(PathBuf::from("no-such-firefox")),
+        );
+        let local = LocalTranslator::waiting(engine);
+        let router = RoutingTranslator::new(Arc::new(FixedApi("cloud")), local, Arc::new(|| true));
+        let req = TranslationRequest {
+            text: "本日の会議を始めます。".into(),
+            source_language: "ja".into(),
+            target_language: "zh".into(),
+            model: "gpt-cloud".into(),
+            prompt_version: 2,
+            glossary: Default::default(),
+        };
+        let err = router.translate(&req).await.unwrap_err();
+        assert!(!err.message.starts_with("api:"), "local routing must not call the cloud client: {}", err.message);
+    }
+
     #[test]
     fn an_automatic_source_is_read_from_the_caption() {
         assert_eq!(local_source("auto", "Сегодня у нас совещание"), "ru");

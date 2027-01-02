@@ -588,7 +588,14 @@ mod tests {
         let mut s = UserSettings::default();
         assert_eq!(s.local_translation_model(), DEFAULT_LOCAL_TRANSLATION_MODEL);
         let old: UserSettings = serde_json::from_str(r#"{"TranslationEngine":"Local"}"#).unwrap();
-        assert_eq!(old.local_translation_model(), "m2m100-418m");
+        assert!(old.uses_local_translation());
+        assert_eq!(old.local_translation_model(), "m2m100-418m", "older local settings keep M2M100");
+        // An API user stays on the API even if a local model id is stored beside it.
+        let api: UserSettings = serde_json::from_str(r#"{"TranslationEngine":"Api","TranslationLocalModel":"firefox-translations"}"#).unwrap();
+        assert!(!api.uses_local_translation());
+        assert_eq!(api.local_translation_model(), "firefox-translations");
+        let plain: UserSettings = serde_json::from_str("{}").unwrap();
+        assert!(!plain.uses_local_translation(), "defaults stay on the cloud API");
         s.translation_local_model = "firefox-translations".into();
         let back: UserSettings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(back.local_translation_model(), "firefox-translations");

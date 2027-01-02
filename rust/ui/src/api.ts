@@ -41,8 +41,10 @@ export interface Settings {
   /** Last meeting type from the start dialog: `single` | `group`. */
   MeetingType: string;
   TranslationEnabled: boolean;
-  /** `Api` (cloud) or `Local` (on-device M2M100). */
+  /** `Api` (cloud) or `Local` (on-device model). */
   TranslationEngine: string;
+  /** Catalog id of the local translation model (`m2m100-418m` or `firefox-translations`); empty means M2M100. */
+  TranslationLocalModel?: string;
   /** `Api` (cloud TTS), `Windows` (system voices) or `TtsModel` (a downloaded local model). */
   TtsEngine: string;
   TtsModelVoices?: Record<string, string>;
@@ -699,6 +701,8 @@ export const api = {
   /** `languages` omitted: every language the model serves. */
   selectLocalModel: (componentId: string, languages?: string[]) =>
     invoke<LocalModelChoices | null>("select_local_model", languages ? { componentId, languages } : { componentId }),
+  /** Makes `componentId` the on-device translation model and switches translation to Local. */
+  selectTranslationModel: (componentId: string) => invoke<void>("select_translation_model", { componentId }),
   modelMarket: () => invoke<MarketView>("model_market"),
   refreshModelMarket: (force = false) => invoke<MarketView>("refresh_model_market", { force }),
   cancelDownload: () => invoke<void>("cancel_download"),

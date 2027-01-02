@@ -19,6 +19,8 @@ KikuCaption 使用以下第三方组件。各组件版权归其作者所有，�
 | bzip2 / libbz2-rs-sys（纯 Rust 的 bzip2 解压） | 0.6.1 / 0.2.8 | MIT OR Apache-2.0 / bzip2-1.0.6 |
 | ort / ort-sys（日语离线 CTC 的热词识别与本地翻译，`load-dynamic`，运行时加载随包的 `onnxruntime.dll`，不另带运行库） | 2.0.0-rc.15 | MIT OR Apache-2.0 |
 | tokenizers（本地翻译读取 Hugging Face `tokenizer.json`） | 0.21.4 | Apache-2.0 |
+| fxtranslate（`gregtatum/translations` 的 Rust 引擎，原生运行 Firefox 翻译模型；源码复制到 `rust/vendor/fxtranslate/`，只改了 `src/gemmology_shim.cpp` 的 64 字节对齐分配以适配 Windows GNU，见 `PATCH.md`） | 0.5.1 | MPL-2.0 |
+| gemmology / xsimd（fxtranslate 自带的 int8 SIMD 内核与头文件，位于 `rust/vendor/fxtranslate/vendor/`） | gemmology 0.1 / xsimd（随 fxtranslate 0.5.1） | MIT / BSD-3-Clause |
 | realfft / rustfft（日语离线 CTC 热词识别的 fbank 前端） | 3.5.1 / 6.4.1 | MIT / MIT OR Apache-2.0 |
 | tinyasr（`dkaraush/tinyasr`，INT4 Zipformer 轻量本地识别；运行时读取 `.tzf` 模型文件） | git `c2e03f2` | Apache-2.0 |
 | flate2（下载 `.tzf.gz` 模型后在本地解压；miniz_oxide 纯 Rust 后端） | 1 | MIT OR Apache-2.0 |
@@ -103,8 +105,9 @@ VB-CABLE（VB-Audio Virtual Cable）是 VB-Audio 的捐赠软件（donationware�
 | 组件 | 许可证 | 核对来源 |
 |---|---|---|
 | M2M100-418M（`facebook/m2m100_418M`，MIT；ONNX 导出与 int8 / 量化文件来自 Hugging Face `Xenova/m2m100_418M` 提交 `9c374f0b7aca709787cea97b047bfbbd1559d177`：`onnx/encoder_model_int8.onnx`、`onnx/decoder_model_merged_quantized.onnx`、`tokenizer.json`；本地字幕翻译） | MIT | Hugging Face 模型卡 `facebook/m2m100_418M` `license: mit`；Xenova 导出页 |
+| Firefox 翻译模型 2.x（`mozilla/translations` 的 Bergamot intgemm 模型，7 组语言对：ja→en、zh→en、en→zh、en→ja、fr→en、de→en、ko→en，共 23 个文件、339,385,747 字节；文件来自 Mozilla Remote Settings 的 `firefox-settings-attachments.cdn.mozilla.net` 固定附件地址，每个文件的 URL、大小和 SHA-256 都写死在 `kiku-components/src/catalog.rs`） | MPL-2.0 | `mozilla/translations` README："The model files are distributed under the MPL 2.0 license"（<https://github.com/mozilla/translations>）；Remote Settings 列表 <https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/translations-models/records> |
 
-KikuCaption 未改动权重。下载后按固定的 SHA-256 与文件大小校验。
+KikuCaption 未改动权重。下载后按固定的 SHA-256 与文件大小校验。Firefox 模型的附件地址是 GUID 文件名、不是内容哈希；Mozilla 标注 `cache-control: immutable`，若内容被替换，校验会失败而不会装进错误文件。
 
 ## FFmpeg 与分发义务（务必阅读）
 

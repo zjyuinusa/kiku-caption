@@ -11,4 +11,6 @@ forward=""
 while IFS='=' read -r name value; do
   [[ "$name" =~ ^(KIKU_|RUST_)[A-Za-z0-9_]*$ ]] && forward+="export $name=$(printf '%q' "$value"); "
 done < <(env)
-exec "$msys/usr/bin/bash" -lc "export MSYSTEM=UCRT64 PROCESSOR_ARCHITECTURE=\${PROCESSOR_ARCHITECTURE:-AMD64}; source /etc/profile; $forward cd '$ws' && cargo $args"
+# The vendored fxtranslate engine silently falls back to a scalar kernel when its C++ SIMD shim
+# cannot be built; require the kernel so such a build fails instead of running 7x slower.
+exec "$msys/usr/bin/bash" -lc "export MSYSTEM=UCRT64 PROCESSOR_ARCHITECTURE=\${PROCESSOR_ARCHITECTURE:-AMD64}; export FXTRANSLATE_REQUIRE_SIMD=1; source /etc/profile; $forward cd '$ws' && cargo $args"

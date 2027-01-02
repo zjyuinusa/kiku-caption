@@ -174,7 +174,7 @@ pub async fn start(
         translation_source: Some(language.clone()),
         translation_target: Some(target),
         translation_model: Some(if settings.uses_local_translation() {
-            kiku_components::M2M100_418M.to_string()
+            settings.local_translation_model().to_string()
         } else {
             state.api.read().unwrap_or_else(|p| p.into_inner()).model.clone()
         }),
@@ -634,7 +634,7 @@ fn spawn_events(
                         let model = {
                             let live = settings.lock().unwrap_or_else(|p| p.into_inner());
                             if live.uses_local_translation() {
-                                kiku_components::M2M100_418M.to_string()
+                                live.local_translation_model().to_string()
                             } else {
                                 api.read().unwrap_or_else(|p| p.into_inner()).model.clone()
                             }

@@ -119,6 +119,7 @@ fn main() {
             commands::model_status,
             commands::local_model_choices,
             commands::select_local_model,
+            commands::select_translation_model,
             commands::uninstall_model,
             commands::download_model,
             commands::cancel_download,

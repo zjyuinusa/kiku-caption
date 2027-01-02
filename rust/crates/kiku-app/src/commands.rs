@@ -81,6 +81,7 @@ pub(crate) fn save_settings(state: State<AppState>, settings: UserSettings) -> R
 /// cannot undo them.
 fn keep_api_settings(mut incoming: UserSettings, current: &UserSettings) -> UserSettings {
     incoming.local_models = current.local_models.clone();
+    incoming.translation_local_model = current.translation_local_model.clone();
     incoming.voice_installed = current.voice_installed;
     incoming.voice_enabled = current.voice_enabled;
     incoming.api_providers = current.api_providers.clone();
@@ -264,6 +265,32 @@ pub(crate) fn select_local_model(state: State<AppState>, component_id: String, l
     Ok(local_model_choices(state))
 }
 
+/// Makes the installed translation model `component_id` the on-device translation engine and
+/// switches the translation engine to local. The other engine is unloaded; the choice applies
+/// to the next caption. Nothing switches by itself: the user picks the model here.
+#[tauri::command]
+pub(crate) fn select_translation_model(state: State<AppState>, component_id: String) -> Res<()> {
+    let entry = ModelCatalog::find(&component_id)
+        .filter(|e| e.kind == ComponentKind::TranslationModel)
+        .ok_or_else(|| format!("未知的本地翻译模型：{component_id}"))?;
+    if !state.coordinator.catalog().is_installed(&entry) {
+        return Err("请先下载这个模型，再选用。".into());
+    }
+    let mut settings = state.settings();
+    let previous = settings.local_translation_model().to_string();
+    let changed = !previous.eq_ignore_ascii_case(&entry.component_id) || !settings.uses_local_translation();
+    if changed {
+        settings.translation_local_model = entry.component_id.clone();
+        settings.translation_engine = "Local".into();
+        state.store_settings(settings)?;
+        if !previous.eq_ignore_ascii_case(&entry.component_id) {
+            state.local_mt.unload_model(&previous);
+        }
+        tracing::info!(model = %entry.component_id, "local translation model chosen");
+    }
+    Ok(())
+}
+
 fn choose_local_model(settings: &mut UserSettings, catalog: &ModelCatalog, component_id: &str, languages: Option<&[String]>) -> Res<()> {
     let entry = ModelCatalog::find(component_id)
         .filter(|e| e.kind == ComponentKind::LocalAsrModel)
@@ -374,7 +401,7 @@ pub(crate) fn uninstall_model(state: State<AppState>, component_id: String) -> R
     let meeting = state.machine.is_busy() || host::live_session_id(&state).is_some();
     uninstall_allowed(&settings, &entry, meeting, state.model_in_use(&entry.component_id))?;
     if entry.kind == ComponentKind::TranslationModel {
-        state.local_mt.unload();
+        state.local_mt.unload_model(&entry.component_id);
     }
     if entry.kind == ComponentKind::TtsModel {
         if let Some(engine) = state.local_tts.lock().unwrap_or_else(|p| p.into_inner()).take() {
@@ -394,8 +421,10 @@ fn uninstall_allowed(settings: &UserSettings, entry: &ModelCatalogEntry, meeting
     }
     match entry.kind {
         ComponentKind::VadModel => Err("语音切分模型（VAD）是必需组件，不能卸载。".into()),
-        ComponentKind::TranslationModel if settings.uses_local_translation() => {
-            Err("翻译引擎正在使用本地模型，请先切换到云端 API 再卸载。".into())
+        ComponentKind::TranslationModel
+            if settings.uses_local_translation() && settings.local_translation_model().eq_ignore_ascii_case(&entry.component_id) =>
+        {
+            Err("翻译引擎正在使用这个本地模型，请先改用其他翻译引擎或模型再卸载。".into())
         }
         ComponentKind::TtsModel if settings.uses_tts_model() => {
             Err("语音合成正在使用这个本地模型，请先改用其他语音再卸载。".into())
@@ -877,6 +906,14 @@ mod tests {
         chosen.local_models.insert("ja".into(), kiku_components::NEMOTRON_JA.into());
         let merged = keep_api_settings(UserSettings::default(), &chosen);
         assert_eq!(merged.local_model_choice("ja"), Some(kiku_components::NEMOTRON_JA), "the model choice is owned by select_local_model");
+        let mut mt = current.clone();
+        mt.translation_local_model = kiku_components::FIREFOX_TRANSLATIONS.into();
+        let merged = keep_api_settings(UserSettings::default(), &mt);
+        assert_eq!(
+            merged.local_translation_model(),
+            kiku_components::FIREFOX_TRANSLATIONS,
+            "the translation model choice is owned by select_translation_model"
+        );
         let mut tts = current.clone();
         tts.tts_engine = "Windows".into();
         tts.tts_voices.insert("zh".into(), "Huihui".into());
@@ -932,7 +969,7 @@ mod tests {
 
     #[test]
     fn uninstall_rules_protect_what_is_in_use() {
-        use kiku_components::{M2M100_418M, PARAKEET_JA, SILERO_VAD, SPEAKER_CAMPPLUS};
+        use kiku_components::{FIREFOX_TRANSLATIONS, M2M100_418M, PARAKEET_JA, SILERO_VAD, SPEAKER_CAMPPLUS};
         let entry = |id: &str| ModelCatalog::find(id).unwrap();
         let mut s = UserSettings::default();
         assert!(uninstall_allowed(&s, &entry(SILERO_VAD), false, false).is_err(), "the VAD is required");
@@ -947,6 +984,10 @@ mod tests {
         assert!(uninstall_allowed(&s, &entry(M2M100_418M), false, false).is_ok());
         s.translation_engine = "Local".into();
         assert!(uninstall_allowed(&s, &entry(M2M100_418M), false, false).is_err(), "local translation uses it");
+        assert!(uninstall_allowed(&s, &entry(FIREFOX_TRANSLATIONS), false, false).is_ok(), "the other engine is not in use");
+        s.translation_local_model = FIREFOX_TRANSLATIONS.into();
+        assert!(uninstall_allowed(&s, &entry(M2M100_418M), false, false).is_ok(), "M2M100 is no longer the active model");
+        assert!(uninstall_allowed(&s, &entry(FIREFOX_TRANSLATIONS), false, false).is_err(), "Firefox is the active model");
         use kiku_components::SUPERTONIC_3;
         assert!(uninstall_allowed(&s, &entry(SUPERTONIC_3), false, false).is_ok());
         s.tts_engine = "TtsModel".into();

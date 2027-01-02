@@ -28,7 +28,14 @@ const MAX_LABEL_CHARS: usize = 80;
 const MAX_HELP_CHARS: usize = 300;
 const MAX_TAGS: usize = 16;
 
-const ALLOWED_HOSTS: [&str; 5] = ["huggingface.co", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "hf.co"];
+const ALLOWED_HOSTS: [&str; 6] = [
+    "huggingface.co",
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+    "hf.co",
+    "firefox-settings-attachments.cdn.mozilla.net",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ManifestError {
@@ -116,7 +123,7 @@ pub struct ManifestArchive {
 
 /// HTTPS on the default port, no credentials, and a host from the allowlist
 /// (`huggingface.co`, `*.hf.co`, `github.com`, `objects.githubusercontent.com`,
-/// `release-assets.githubusercontent.com`).
+/// `release-assets.githubusercontent.com`, `firefox-settings-attachments.cdn.mozilla.net`).
 pub fn is_allowed_download_url(url: &str) -> bool {
     if url.len() > MAX_URL_LEN || !url.starts_with("https://") || url.chars().any(|c| c.is_control() || c.is_whitespace() || c == '\\') {
         return false;

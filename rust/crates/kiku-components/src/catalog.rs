@@ -22,6 +22,7 @@
 //! silero_vad.onnx
 //! speaker/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx
 //! m2m100-418m-int8/{encoder,decoder}.int8.onnx, tokenizer.json
+//! firefox-translations/model.*.intgemm.alphas.bin, lex.50.50.*.s2t.bin, *vocab.*.spm
 //! sherpa-onnx-supertonic-3-tts-int8/{duration_predictor,text_encoder,vector_estimator,vocoder}.int8.onnx,
 //!   tts.json, unicode_indexer.bin, voice.bin
 //! ```
@@ -67,6 +68,9 @@ pub const SILERO_VAD: &str = "silero-vad";
 pub const SPEAKER_CAMPPLUS: &str = "speaker-campplus";
 /// Catalog id of M2M100-418M (ONNX int8 encoder + merged quantized decoder) for local translation.
 pub const M2M100_418M: &str = "m2m100-418m";
+/// Catalog id of the Firefox (Bergamot) translation models: one bundle of the seven official
+/// intgemm pairs for zh / en / ja / ko / fr / de, run natively by the vendored `fxtranslate` engine.
+pub const FIREFOX_TRANSLATIONS: &str = "firefox-translations";
 /// Catalog id of Supertonic 3 (int8) for local Japanese and English speech synthesis.
 pub const SUPERTONIC_3: &str = "supertonic-3";
 /// Catalog id of TinyASR Japanese (`models/ja.tzf.gz`, INT4 Zipformer).
@@ -490,6 +494,54 @@ impl ModelCatalogEntry {
         }
     }
 
+    /// Mozilla Firefox Translations models for local translation: the seven official intgemm
+    /// pairs the app uses (ja→en, zh→en, en→zh, en→ja, fr→en, de→en, ko→en). ja→zh, zh→ja and
+    /// ko→zh go through English; other pairs are reported as unsupported. Each file URL is the
+    /// fixed attachment from Mozilla's Remote Settings list (`mozilla/translations`
+    /// `firefox-models`, v2.x), pinned by size and SHA-256.
+    pub fn firefox_translations() -> Self {
+        let file = |name: &str, url: &str, sha256: &str, size: u64| ComponentFile::new(name, url.to_string(), sha256, size);
+        Self {
+            component_id: FIREFOX_TRANSLATIONS.into(),
+            kind: ComponentKind::TranslationModel,
+            name_key: "Models.Firefox".into(),
+            install_dir: "firefox-translations".into(),
+            model_type: None,
+            language: None,
+            languages: codes(&["zh", "en", "ja", "ko", "fr", "de"]),
+            family: "firefox".into(),
+            streaming: false,
+            size_label: "7 pairs".into(),
+            speed: "fast".into(),
+            files: vec![
+                file("model.jaen.intgemm.alphas.bin", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/2b066368-11b5-4cee-92e8-e6156b334f80.bin", "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302", 43_977_787),
+                file("lex.50.50.jaen.s2t.bin", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/4e6b3270-8a2f-491d-b717-f99749328622.bin", "525f412f0d210536c2933c78ae395fa0bf2b5ee6cc5dda61ebc2e79410ebaee4", 9_348_172),
+                file("vocab.jaen.spm", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/6f4898e3-ebaa-4a79-a1af-93a4f65b96fa.spm", "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919", 1_443_222),
+                file("model.zhen.intgemm.alphas.bin", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/715efbde-c974-4696-981a-83c0c5f82ad5.bin", "5cd149601802fc8a18124a1c1306144dbbedc058630c4ddb2d53aa76fa9c7c06", 43_977_787),
+                file("lex.50.50.zhen.s2t.bin", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/ae5f53d2-59ec-4aad-944d-999e50d6a65c.bin", "8524dd4c93ffd7f0ae7be32f77a7c14fea7cdbbebe34ea6ad0ec368d5ddd8b13", 9_219_192),
+                file("vocab.zhen.spm", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/17ff5d42-6d4c-42f8-ad3c-b8042b5bafa7.spm", "dff594318ab7d8b7b60b844ab98ebe6b932ae8045fab15235404c787715965b3", 1_359_697),
+                file("model.enzh.intgemm.alphas.bin", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/a7ff7d5e-e67e-406c-a34b-a7edea35b10e.bin", "4e5accc141373565ddc8fa1565bceaa8d0c3482a82cab8131c719ebcc6c2157c", 43_849_787),
+                file("lex.50.50.enzh.s2t.bin", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/da8fccc0-31df-4665-9703-96d36606e019.bin", "4a5e5827788060f1d718a8132b69440929387514a045796e9b77f935db68c055", 6_506_248),
+                file("srcvocab.enzh.spm", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/ea98c52c-58dc-45d5-af23-38f2b029d020.spm", "bd9b65504acc6d9726dd281f7defc2adb7c2c22d0688fe2f84697de25197c8c5", 806_952),
+                file("trgvocab.enzh.spm", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/bddbda68-d4d2-4317-a0a1-119caa47525e.spm", "aded6993c36e440284d11cec3f6b8aef9c0e43188a772d80be342a713adf223d", 772_004),
+                file("model.enja.intgemm.alphas.bin", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/4e19636e-4644-4072-8a05-9ef695d4a3ae.bin", "59ae659f9bb63e4f81f474fe3c03d3f4499434b5f9e779fab7c12a45f31fd562", 43_849_787),
+                file("lex.50.50.enja.s2t.bin", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/87258444-8fac-4d3c-a175-9275e9d10ffa.bin", "edfb7eb47b98a2689b804ab3614c31b24f1257aa54b1154da3d85e1ae8152d9f", 4_128_360),
+                file("srcvocab.enja.spm", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/cdea5422-fe0d-4941-a653-ca090423e8f8.spm", "970c98d174fc01e0339fbabbf45af36a4be3f26f819ec1a5ea1189f71e091889", 796_275),
+                file("trgvocab.enja.spm", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/5c1a663f-5736-4100-b681-c6737fe79cb5.spm", "3b3d9f8f3a034d98d0a476f1794fa79c01e4e98a967ceb6777a66ba2d03ec1e1", 827_144),
+                file("model.koen.intgemm.alphas.bin", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/bf6d1f85-351f-4934-934d-8a7b0d118270.bin", "7cb30cbc0a86e242084756445268a2346136771c92b884d9b4ebb077f67d5507", 43_977_787),
+                file("lex.50.50.koen.s2t.bin", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/66a51334-41dd-4f08-bd22-6016035d6904.bin", "b26291f063ce216a74239275f0485534a38111203e59d42a2a56ba62d6eeb196", 8_617_516),
+                file("vocab.koen.spm", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/409950da-3a7f-4a0a-bd3e-9f655d7150eb.spm", "1c72b740ab793cdc3a8f16913dd6b4e806c77421077dd2d85edeb7be38418598", 1_410_063),
+                file("model.fren.intgemm.alphas.bin", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/8ef78b1c-df6c-49fc-8cae-cf8c0c2a6630.bin", "15f997bc0d13808b0b0fbd0786e684a3c8a52adcd8071844b76123fdacbf2b90", 31_561_787),
+                file("lex.50.50.fren.s2t.bin", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/c4d99496-81bf-480f-b0bb-3aebacdcbe8e.bin", "87c6752ea908f5f0347c10ac0cf7d80d9c2f4f20c81c90168f3e8230b56d4440", 4_824_120),
+                file("vocab.fren.spm", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/11ecb9da-60dd-4b39-aa12-27883099294b.spm", "783abf3abe075afdf8d85d233994bef2c3a064e935ab1bed946820aff6ac002a", 814_404),
+                file("model.deen.intgemm.alphas.bin", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/f44b1b1b-9df6-4ece-971e-0e5ce96fae54.bin", "3e6f7c2c2425d10824797270b382bee718ff34af2cab9308841c82ca46dc6f20", 31_561_787),
+                file("lex.50.50.deen.s2t.bin", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/d0e4efcb-6145-43db-a69e-568904cc2925.bin", "113b98460468360cca68c042e1cddf49c4e1931cbb975ed04349c9a3bd607010", 4_945_796),
+                file("vocab.deen.spm", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/8ad4d93e-21e6-4862-81d5-c1c3a7d0767b.spm", "69f730becafa48e3bb2c244eab66456877c08959a02f2bd5519b5a3088b62f9c", 810_073),
+            ],
+            archive: None,
+        }
+    }
+
     /// Silero VAD v5/v6 (`silero_vad.onnx.gz`) as TinyASR expects it. Shipped inside each
     /// TinyASR entry's install directory so the app's own Silero VAD (an older v3/v4 export
     /// `sherpa-onnx` ships with) stays untouched; the file is tiny and TinyASR needs this
@@ -714,6 +766,7 @@ impl ModelCatalog {
             ModelCatalogEntry::silero_vad(),
             ModelCatalogEntry::speaker_campplus(),
             ModelCatalogEntry::m2m100_418m(),
+            ModelCatalogEntry::firefox_translations(),
             ModelCatalogEntry::supertonic_3(),
         ]);
         entries
@@ -861,7 +914,7 @@ mod tests {
         let ids: Vec<String> = ModelCatalog::entries().into_iter().map(|e| e.component_id).collect();
         assert_eq!(ids.iter().collect::<std::collections::HashSet<_>>().len(), ids.len(), "ids are unique");
         assert_eq!(
-            [&ids[..9], &ids[ids.len() - 4..]].concat(),
+            [&ids[..9], &ids[ids.len() - 5..]].concat(),
             [
                 PARAKEET_JA,
                 NEMOTRON_JA,
@@ -875,6 +928,7 @@ mod tests {
                 SILERO_VAD,
                 SPEAKER_CAMPPLUS,
                 M2M100_418M,
+                FIREFOX_TRANSLATIONS,
                 SUPERTONIC_3,
             ]
         );
@@ -893,10 +947,18 @@ mod tests {
                         assert!(is_safe_relative_install_path(member), "{member}");
                         assert!(file.gzip.is_none(), "archive members are extracted, not gzipped: {}", file.name);
                     }
-                    // A plain download is pinned to one commit or release.
+                    // A plain download is pinned to one commit or release, or to a fixed Mozilla
+                    // Remote Settings attachment (GUID URL + SHA-256 + size).
                     None => {
                         assert!(is_allowed_url(&file.url, false), "{}", file.url);
-                        assert!(file.url.contains("/resolve/") || file.url.contains("/releases/download/"), "{}", file.url);
+                        let remote_settings = file.url.starts_with(
+                            "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/",
+                        );
+                        assert!(
+                            file.url.contains("/resolve/") || file.url.contains("/releases/download/") || remote_settings,
+                            "{}",
+                            file.url
+                        );
                     }
                 }
                 assert!(is_valid_sha256(&file.sha256), "{}", file.name);

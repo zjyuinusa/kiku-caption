@@ -398,7 +398,7 @@ async fn run_basic_feature(state: &AppState, feature: Feature) -> Res<FeatureTes
             // A connection test, not a meeting: a source that is not the UI language.
             let (source, text) = if target == "ja" { ("zh", "今天的会议现在开始。") } else { ("ja", "本日の会議を始めます。") };
             let model = if s.uses_local_translation() {
-                kiku_components::M2M100_418M.to_string()
+                s.local_translation_model().to_string()
             } else {
                 shared.read().unwrap_or_else(|p| p.into_inner()).model.clone()
             };

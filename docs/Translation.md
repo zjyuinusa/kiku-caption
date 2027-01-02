@@ -3,7 +3,10 @@
 启用翻译时，程序把**已确认的 final 字幕文本**逐条异步翻译成目标语言（中文、日文或英文）并显示、保存。引擎在「设置 → API 设置」选择：
 
 - **云端 API**（默认）：发到已配置的 OpenAI 兼容接口。**不上传音频、partial、PCM 或视频**（见文末「不会上传哪些数据」）。
-- **本地模型**：本机 M2M100-418M（ONNX int8），不需要 API Key，字幕文本不离开这台电脑。会议风格短句大约 **每句 0.7 秒**；FLEURS 长句在本机 Rust 路径上大约 **1.7–2.3 秒**（同机 Python ORT 约 0.7–0.9 秒）。**日↔中质量弱于云端 API**。术语表只能做译后替换：原文命中术语或已知误识别时，把译文里已出现的写法改成列出的拼写；模型没写出该术语时无法补上。
+- **本地模型**：不需要 API Key，字幕文本不离开这台电脑。有两个可选模型，在模型市场里各是一张卡片，用户点「选用」决定用哪个；旧设置和默认都是 M2M100，程序不会自己切换。
+  - **M2M100-418M**（ONNX int8，默认）：17 种字幕语言都能译成中/日/英。会议风格短句大约每句 0.7 秒；FLEURS 长句在本机 Rust 路径上大约 1.7–2.3 秒（`engine.rs` 去掉多余拷贝与线程空转后 CPU 时间约降 21%，峰值内存约 1.5 GB 不变）。
+  - **Firefox 翻译**（Mozilla 的 Bergamot intgemm 模型，原生 Rust 引擎 `fxtranslate`，MPL-2.0）：7 组语言对（ja→en、zh→en、en→zh、en→ja、ko→en、fr→en、de→en），约 324 MB；ja→zh、zh→ja、ko→zh 走英语转译。100 句 FLORES 实测 CPU 2.8–3.7 秒（直接）/ 5.1–9.6 秒（经英语），p50 23–33 毫秒，峰值内存 88–126 MB（一组）/ 200 MB（两组）；chrF++ 与 Firefox wasm 相差 0.6 以内（zh→ja 高 0.9），比 M2M100 高 2.5–5.4。只加载用到的语言对。**只支持简体中文**：原文是繁体中文时拒绝翻译并保留原文（请改用 M2M100）；中文输出是简体。没有模型的语言对（如粤语、西语、en→ko）在界面上说明该语言对没有本机模型，保留原文，不会改用别的模型或云端 API。x86_64 需要 AVX2，macOS arm64 需要 i8mm。质量总体接近 Firefox，但同一句的用词与 wasm 有 41–59/100 句不同（双引擎的 int8 累加舍入差异；beam=1、shortlist 与分词都已核对一致）。
+  - 术语表只能做译后替换（两个模型相同）：原文命中术语或已知误识别时，把译文里已出现的写法改成列出的拼写；模型没写出该术语时无法补上（例如把 Gemini 译成「双胞胎」时无法修正）。
 
 实现：`rust/crates/kiku-ai`、`rust/crates/kiku-mt`
 
@@ -11,11 +14,15 @@
 |---|---|
 | `chat.rs` | OpenAI 兼容 Chat Completions 客户端（翻译与会议要点共用）、错误分类、退避 |
 | `translation.rs` | 版本化 Prompt、入队规则、单条翻译、持久化后台队列 |
-| `local.rs` | 本地引擎，走同一 `Translator` 接口；推理在独立线程，队列满时丢弃过期请求 |
-| `kiku-mt` | M2M100 分词、贪心解码（KV cache，最多 `2×输入+16` 个新 token，2 条 intra-op 线程） |
+| `local.rs` | 本地引擎，走同一 `Translator` 接口；按当前设置选 M2M100 或 Firefox；推理在独立线程，队列满时丢弃过期请求 |
+| `kiku-mt` | M2M100 分词、贪心解码（KV cache，最多 `2×输入+16` 个新 token，2 条 intra-op 线程）；`firefox.rs` 用 `fxtranslate` 引擎按语言对懒加载 Firefox 模型，没有直接模型时经英语，其他情况报「没有本机翻译模型」 |
 | `minutes.rs` / `template.rs` | 滚动会议纪要（`minutes.json` → `meeting-minutes.md`） |
 
-本地模型与语音模型一样由 `kiku-components` 按固定提交下载并校验 SHA-256 / 大小，目录 `models/sherpa/m2m100-418m-int8/`（`encoder.int8.onnx`、`decoder.int8.onnx`、`tokenizer.json`）。来源：Hugging Face `Xenova/m2m100_418M` 提交 `9c374f0b7aca709787cea97b047bfbbd1559d177`。
+本地模型与语音模型一样由 `kiku-components` 按固定提交下载并校验 SHA-256 / 大小：
+
+- M2M100：目录 `models/sherpa/m2m100-418m-int8/`（`encoder.int8.onnx`、`decoder.int8.onnx`、`tokenizer.json`），来源 Hugging Face `Xenova/m2m100_418M` 提交 `9c374f0b7aca709787cea97b047bfbbd1559d177`，MIT，636 MB。
+- Firefox：目录 `models/sherpa/firefox-translations/`（7 组语言对的 `model.*.intgemm.alphas.bin`、`lex.50.50.*.s2t.bin` 与 `*vocab.*.spm`，共 23 个文件、339,385,747 字节），每个文件的 URL、大小、SHA-256 固定在 `kiku-components/src/catalog.rs`。URL 是 Mozilla Remote Settings 的固定附件地址（`firefox-settings-attachments.cdn.mozilla.net`，GUID 文件名而不是内容哈希；Mozilla 标 `cache-control: immutable`，内容一旦被换掉校验会失败）。模型权重 MPL-2.0（`mozilla/translations` README），引擎 `fxtranslate` 0.5.1 MPL-2.0 源码放在 `rust/vendor/fxtranslate/`（只修了 MinGW 没有 `std::aligned_alloc` 导致 SIMD 内核静默退回标量的问题，见 `PATCH.md`），关闭了 `download`/`net` 特性，不联网。
+- 模型市场是一张「Firefox 翻译」卡片，下载整套 7 组语言对（固定的 bundle，因为目录条目的下载要么全下要么不装；7 组都很小，一次下载后所有支持的语言对都能用）。选择保存在设置 `TranslationLocalModel`（空 = `m2m100-418m`），由 `select_translation_model` 命令设置；普通保存不会改它。切换模型会卸载旧引擎；卸载模型只卸载对应的引擎。
 
 ## 配置（全部可配置，不硬编码厂商域名/deployment/api-version）
 

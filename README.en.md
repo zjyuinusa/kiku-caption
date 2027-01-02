@@ -6,15 +6,12 @@ KikuCaption is a local meeting recorder and real-time caption tool for Windows 1
 
 It records the screen, system audio and the microphone at the same time. Live captions come from one of two engines:
 
-- **Local models (default).** sherpa-onnx runs on this PC. Each language has three models:
-  - a standard offline model: lighter on the CPU, more accurate, refreshes about once a second;
-  - a low-latency streaming model: text appears as people speak, but it needs a stronger CPU;
-  - a lightweight TinyASR INT4 Zipformer (~35–45 MB): small enough for low-end PCs, two threads, Apache-2.0.
+- **Local models (default).** Recognition runs on this PC and audio never leaves it.
 - **Multimodal LLM API.** Speech segments are sent to an API your company provides.
 
-Translation can use an OpenAI-compatible API or the on-device M2M100 model (about 0.7 s per meeting-length sentence; Japanese–Chinese is weaker than the cloud API). Meeting minutes still go through an OpenAI-compatible API.
+Translation can also use either an OpenAI-compatible API or a model on this PC. Meeting minutes go through an OpenAI-compatible API.
 
-> KikuCaption is written in Rust (Tauri 2 + Svelte) and the source is in `rust/`. The executable is about 11 MB and the release zip is about 19 MB.
+> KikuCaption is written in Rust (Tauri 2 + Svelte) and the source is in `rust/`. The executable is about 19 MB and the release zip is about 21 MB.
 > Settings, API keys, dictionaries, the meeting database and meeting files from earlier versions keep working. Developer notes are in [`docs/Rust.md`](docs/Rust.md) (Chinese).
 
 ## Features
@@ -24,7 +21,8 @@ Translation can use an OpenAI-compatible API or the on-device M2M100 model (abou
   - Captures system audio and the microphone together, so your own voice can go into the recording and the captions.
 - **Recognition:**
   - In local mode, recognition runs on this PC and audio never leaves it.
-  - Each language has three models; choose one per language on the Environment page.
+  - 17 languages, including Chinese, English, Japanese, Korean, Cantonese, French, German, Spanish and Russian. Multilingual SenseVoice and Whisper models cover the languages below and the rest.
+  - Models are downloaded, updated, selected and removed in the model market. The app never switches between local models and the cloud on its own.
 
     | Language | Standard (default) | Low-latency (streaming) | Lightweight (TinyASR) |
     |---|---|---|---|
@@ -39,7 +37,7 @@ Translation can use an OpenAI-compatible API or the on-device M2M100 model (abou
 - **Saving and export:**
   - Final captions are saved to SQLite as they arrive and can be exported as JSON, TXT and SRT.
   - Meetings recover after a crash.
-- **Translation:** Optional, into the current UI language, through your company's OpenAI-compatible API or the on-device M2M100 model (about 0.7 s per meeting-length sentence; Japanese–Chinese is weaker than the cloud API). Lines already in that language are not translated.
+- **Translation:** Optional, into the current UI language, through your company's OpenAI-compatible API or a model on this PC: M2M100 (about 636 MB, more languages) or Firefox translation (about 324 MB, fast and light, into Chinese, English or Japanese). Japanese–Chinese is weaker than the cloud API. Lines already in that language are not translated.
 - **Dictionaries:** Terminology dictionaries store an Initial Prompt and Hotwords per recognition language, and you can switch between them.
 - **Speaker labels:**
   - Captions can carry speaker labels (S1, S2, …).
@@ -54,7 +52,9 @@ Translation can use an OpenAI-compatible API or the on-device M2M100 model (abou
   - Search captions and browse past meetings.
   - Delete a whole meeting.
 - **System tray:** Minimizes to the tray. From the tray you can start or stop a meeting, show the overlay, toggle click-through or open the main window.
-- **UI languages:** Simplified Chinese, English and Japanese.
+- **Push to talk:** Hold a hotkey to have your words translated and spoken, with a cloud voice, a Windows system voice or Supertonic 3 on this PC (Japanese and English). See [`docs/PushToTalk.md`](docs/PushToTalk.md) (Chinese).
+- **Recording alerts:** A warning as soon as the screen recording stops or has no picture. Captions are not affected.
+- **UI languages:** 15: Chinese, English, Japanese, Korean, Spanish, French, German, Portuguese, Italian, Russian, Hindi, Indonesian, Vietnamese, Thai and Turkish.
 
 ## Requirements
 
@@ -62,12 +62,12 @@ Translation can use an OpenAI-compatible API or the on-device M2M100 model (abou
 - Uses the Microsoft Edge WebView2 Runtime that ships with Windows 11; nothing else to install.
 - No Python needed. The sherpa-onnx runtime is in `tools\sherpa-onnx` (`sherpa-onnx-c-api.dll` and `onnxruntime.dll`, about 22 MB).
 - No GPU needed; recognition runs on the CPU.
-- **Local model:** the standard (offline), low-latency (streaming) or lightweight (TinyASR) model for the chosen language. TinyASR is about 35–45 MB; the other two are about 170–680 MB. The default Japanese model, Parakeet CTC, is about 625 MB.
-  - Download and select models on the Environment page.
-  - With 8 or more physical cores (or VNNI instructions), the Environment page recommends the low-latency (streaming) model. On weaker CPUs, pick the lightweight TinyASR model. The app never switches models on its own.
+- **Local model:** the standard (offline), low-latency (streaming) or lightweight (TinyASR) model for the chosen language. TinyASR is about 35–45 MB; the others are about 170–680 MB. The default Japanese model, Parakeet CTC, is about 625 MB.
+  - Download and select models in the model market.
+  - Models marked "Recommended" suit this PC. The app never switches models on its own.
 - **API mode** also needs Silero VAD (about 0.6 MB).
 - **Speaker labels** need 3D-Speaker CAM++ (about 27 MB).
-- Silero VAD and CAM++ are also downloaded on the Environment page.
+- Silero VAD and CAM++ are in the "Other" section of the model market.
 
 The local model loads when recognition starts and uses extra memory while loaded. It is released when the meeting ends. There is no separate background warm-up switch.
 
@@ -76,7 +76,7 @@ The local model loads when recognition starts and uses extra memory while loaded
 1. Download `KikuCaption-<version>-full-rust-x86_64-pc-windows-gnu.zip` from [Releases](../../releases).
 2. Unzip it into a folder your user can write to, such as the Desktop or Documents. `WebView2Loader.dll` must stay next to `KikuCaption.exe`.
 3. Start `KikuCaption.exe` and wait for the automatic environment check to finish.
-4. Open the Environment page and download the models you need. Every download is checked against its SHA-256.
+4. Open the model market and download the models you need. Every download is checked against its SHA-256.
    - The local model for your recognition language. Local captions need it.
    - Silero VAD, if you use API mode.
    - The voiceprint model, if you want speaker labels.
@@ -114,11 +114,11 @@ Each local model needs these files:
 
 TinyASR folders are `tinyasr-ja\`, `tinyasr-en-ru-uk\`, `tinyasr-zh\`, each with a single `.tzf` file.
 
-- **Model updates:** When a new version changes a model's files, the Environment page shows "Update available" on that installed model. "Update" downloads the new files and replaces the old ones only after every file passes its check.
+- **Model updates:** When a new version changes a model's files, the model market shows "Update available" on that installed model. "Update" downloads the new files and replaces the old ones only after every file passes its check.
 - **Other models:** API mode needs `silero_vad.onnx`. Speaker labels need the CAM++ model; without it captions still work, just without S1, S2.
 - **No download access:**
   - Point `ModelDownload:BaseUrl` in `appsettings.json` at an internal mirror. Files must still match the fixed SHA-256 values.
-  - Or place the files named on the Environment page into the folders above by hand.
+  - Or place the files listed in [`docs/UserGuide.md`](docs/UserGuide.md) into the folders above by hand.
 - **Runtime libraries** are not in this folder; they are in `tools\sherpa-onnx`.
 
 ## First run
@@ -137,17 +137,16 @@ TinyASR folders are `tinyasr-ja\`, `tinyasr-en-ru-uk\`, `tinyasr-zh\`, each with
    - copy the built-in dictionary under Dictionary;
    - add your terms;
    - make it the current dictionary.
-5. For translation or meeting minutes, go to Settings → Translation.
-   - Enter the Endpoint, Model and authentication mode of your company API.
-   - Save the API key securely, then test the connection.
-6. For API caption mode, go to Settings → Speech recognition.
-   - Enter the ASR Endpoint, Model and key. These are separate from the translation settings.
-   - Test the connection.
+5. For cloud translation or meeting minutes, go to Settings → API settings.
+   - Add a provider: address, authentication mode and API key.
+   - Choose the models for translation and minutes, then test them.
+   - To translate on this PC only, set the translation engine there to "Local model".
+6. For API caption mode, choose the provider and model for speech recognition on the same page, then test.
 
 ## Recording a meeting
 
 1. Choose the recognition language on the home page.
-2. Turn translation on if needed. The source language follows the recognition language; the target language is set in Settings.
+2. Turn translation on if needed. The source language follows the recognition language; the target language is the UI language.
 3. Click "Start meeting".
 4. Choose the whole screen or a window, and whether to capture system audio and the microphone.
 5. While the meeting runs:

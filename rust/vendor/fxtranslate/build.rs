@@ -103,6 +103,11 @@ fn main() {
         .include(&gemmology)
         .include(&xsimd)
         .file("src/gemmology_shim.cpp");
+    // KikuCaption patch: 64-bit Windows only guarantees 16-byte stack alignment (GCC bug
+    // 54412), so let the MinGW assembler relax aligned vector moves on stack slots.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
+        build.flag("-Wa,-muse-unaligned-vector-move");
+    }
     // Intra-op GEMM parallelism (feature `gemm-threads`): compile the persistent
     // pool in the shim. Off otherwise, so the shim has no threading code at all.
     if std::env::var_os("CARGO_FEATURE_GEMM_THREADS").is_some() {

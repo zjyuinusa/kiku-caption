@@ -1,11 +1,11 @@
-﻿// Thin C-ABI shim over the vendored gemmology i8mm kernel (the same kernel the
+// Thin C-ABI shim over the vendored gemmology i8mm kernel (the same kernel the
 // marian-fork uses on ARM). It exposes exactly the two operations inference-rs
 // needs for the shifted int8 affine (`int8shiftAlphaAll`):
 //
-//   1. gemmology_prepare_b  鈥?one-time transform of a logical transposed int8
+//   1. gemmology_prepare_b  — one-time transform of a logical transposed int8
 //      weight [n, k] (row-major, w[n*k + kk]) into gemmology's register-blocked
 //      layout. Returns an opaque handle owning aligned memory.
-//   2. gemmology_multiply   鈥?out[m,n] = unquant * (A[m,k] . W[k,n]) + bias[n],
+//   2. gemmology_multiply   — out[m,n] = unquant * (A[m,k] . W[k,n]) + bias[n],
 //      where A is the shifted uint8 activation and `bias` is the *prepared* bias
 //      (the caller folds in the +127 shift correction, matching marian).
 //
@@ -13,7 +13,7 @@
 // accumulation is exact, and the callback does `float(acc)*unquant + bias`, the
 // same formula. `tests/gemm_parity.rs` asserts bit-for-bit-close equality
 // against that scalar kernel, which is itself validated against the marian
-// oracle 鈥?so this path inherits that validation transitively.
+// oracle — so this path inherits that validation transitively.
 //
 // gemmology requires: k % 16 == 0 (NEON int8 register width) and rows padded to
 // a multiple of 8 columns, with 16-byte-aligned operands (it uses aligned SIMD
@@ -62,7 +62,7 @@ std::atomic<size_t> g_prepared_bytes{0};
 
 // gemmology packs 8 output columns per group (kColStride, constant across arches)
 // and blocks the inner dimension by one int8 SIMD register. kRegElems is that
-// register's width in int8 lanes 鈥?the same `batch8::size` gemmology's
+// register's width in int8 lanes — the same `batch8::size` gemmology's
 // PrepareBQuantizedTransposed uses (16 for NEON/i8mm, 32 for AVX2, 64 for AVX-512),
 // so deriving it from Arch keeps the pad/stride/read-row logic correct per target.
 constexpr size_t kColStride = 8;
@@ -73,9 +73,8 @@ inline size_t round_up(size_t x, size_t m) { return (x + m - 1) / m * m; }
 // Aligned allocation sized for SIMD stores. std::aligned_alloc requires the
 // size to be a multiple of the alignment, so round it up; never return null for
 // a zero request.
-// KikuCaption change (MinGW/UCRT64 has no std::aligned_alloc): over-allocate and
-// round the pointer up, remembering the malloc base just before it. Pair with
-// aligned_free() rather than std::free().
+// KikuCaption patch: MinGW has no std::aligned_alloc. Over-allocate and keep the
+// malloc base just before the rounded pointer so aligned_free() can release it.
 inline void *aligned(size_t bytes) {
   size_t n = round_up(bytes ? bytes : 1, 64);
   void *base = std::malloc(n + 64 + sizeof(void *));
@@ -102,14 +101,14 @@ struct PreparedB {
 // `operator()(Start, End, Stride, f)` runs `f(i)` for i in [Start, End) step
 // Stride across the pool, blocking until all indices are done. gemmology's
 // int8 `Multiply` drives it over the output-column groups (stride 8), so the
-// columns of one matmul are computed on separate cores 鈥?the same weight and
+// columns of one matmul are computed on separate cores — the same weight and
 // activation are read by all workers and each writes disjoint output columns,
 // so there is no shared mutable state and the result is bit-identical to the
 // sequential kernel.
 //
 // The workers are created once and parked on a condition variable between calls
 // (unlike gemmology's shipped StdThreadExecutionEngine, which spawns and joins a
-// fresh set of threads on every call 鈥?far too costly at the decoder's per-token
+// fresh set of threads on every call — far too costly at the decoder's per-token
 // cadence). The size comes from FXT_GEMM_THREADS (env) and defaults to 1, i.e.
 // the pool is inert until explicitly asked for cores, so merely compiling the
 // feature changes nothing at runtime.
@@ -127,7 +126,7 @@ class GemmPool {
     if (end <= start) return;
     const size_t iters = (end - start + stride - 1) / stride;
     const size_t nt = iters < nthreads_ ? iters : nthreads_;
-    if (nt <= 1) {  // too little work to farm out 鈥?run inline.
+    if (nt <= 1) {  // too little work to farm out — run inline.
       for (size_t i = start; i < end; i += stride) f(i);
       return;
     }
@@ -211,7 +210,7 @@ class GemmPool {
 
 // Parallelize a matmul only when it is big enough that splitting its columns
 // beats the dispatch overhead: below this many multiply-accumulates
-// (A_rows路width路B_cols) the sequential kernel wins. Tuned so the full-vocab
+// (A_rows·width·B_cols) the sequential kernel wins. Tuned so the full-vocab
 // output projection and the encoder's layers (large row counts) thread while the
 // decoder's tiny per-token matmuls stay sequential. See notes/11.
 constexpr size_t kParallelMinWork = size_t{1} << 22;  // ~4.2M MACs
@@ -278,7 +277,7 @@ const char *gemmology_backend_name() { return Arch::name(); }
 // register-blocked reshuffle (no arithmetic, no interleave): the register holding
 // row `id`, channel-block `cb` sits at index
 //   reg = ((id / kColStride) * (k / kRegElems) + cb) * kColStride + (id % kColStride)
-// and each register is kRegElems contiguous channels 鈥?so a row is k/kRegElems
+// and each register is kRegElems contiguous channels — so a row is k/kRegElems
 // contiguous kRegElems-byte copies. Lets the caller drop the raw int8 copy and
 // serve embedding lookups out of this one packed buffer.
 void gemmology_read_row(const void *handle, size_t id, int8_t *out) {
@@ -302,8 +301,8 @@ void gemmology_multiply(void *handle, const uint8_t *a, size_t m, float unquant,
   const size_t k = h->k, n = h->n, n_pad = h->n_pad;
 
   // Aligned scratch, allocated per call and freed at the end. (A persistent
-  // per-weight or shared cache was tried and *raised* settled RSS 鈥?the retained
-  // peak-sized buffers sit on top of the allocator's working set 鈥?so we keep
+  // per-weight or shared cache was tried and *raised* settled RSS — the retained
+  // peak-sized buffers sit on top of the allocator's working set — so we keep
   // the transient form.) gemmology needs 16-byte-aligned A/bias/out.
   uint8_t *a_al = static_cast<uint8_t *>(aligned(m * k));
   std::memcpy(a_al, a, m * k);

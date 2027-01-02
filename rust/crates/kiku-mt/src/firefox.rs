@@ -182,11 +182,26 @@ struct PairFiles {
 /// Characters that appear in Traditional Chinese but not in the Simplified script. The Firefox
 /// `zh-Hans` model was trained on Simplified text only: Traditional input decodes to byte-fallback
 /// garbage and loops, so such captions are refused and the original text stays.
-const TRADITIONAL_ONLY: &str = "這個們說時問國學會對為與從進來過還麼點開關電話語資週歲體發現實際應該讓給聽讀寫買賣書東臺灣產
-業經濟總統選舉黨軍戰爭係於後裡麵飯館醫藥號碼數據處與請確認資會議題樣種義務員單價錢銀網絡機構團隊領導報張";
+const TRADITIONAL_ONLY: &str = "這個們說時問國學會對為與從進來過還麼點開關電話語資週歲體發現實際應該讓給聽讀寫買賣書東臺灣產業經濟總統選舉黨軍戰爭係於後裡麵飯館醫藥號碼數據處與請確認資會議題樣種義務員單價錢銀網絡機構團隊領導報張";
 
+/// A caption counts as Traditional Chinese when Traditional-only characters are a real share of
+/// its Han text: at least 2 of them AND at least 20% of all Han characters. Real Traditional
+/// sentences are usually well above 30% and short ones like 「會議開始」 are 75%, while a
+/// Simplified caption that quotes one Traditional name (1 of a dozen Han) or contains a line
+/// break stays Simplified. The Firefox model is zh-Hans only: Traditional input decodes to
+/// byte-fallback garbage and loops, so such captions are refused and the original text stays.
 fn looks_traditional(text: &str) -> bool {
-    text.chars().any(|c| TRADITIONAL_ONLY.contains(c))
+    let mut han = 0usize;
+    let mut traditional = 0usize;
+    for c in text.chars() {
+        if matches!(c, '\u{4E00}'..='\u{9FFF}') {
+            han += 1;
+            if TRADITIONAL_ONLY.contains(c) {
+                traditional += 1;
+            }
+        }
+    }
+    traditional >= 2 && traditional * 5 >= han
 }
 
 fn pair_files(dir: &Path, src: &str, tgt: &str) -> Option<PairFiles> {
@@ -296,12 +311,31 @@ mod tests {
         assert_eq!(route("ja", "ja"), Some(vec![]));
     }
 
+    /// Confirms the fast int8 GEMM kernel is live rather than the silent scalar fallback.
+    #[test]
+    fn the_expected_simd_kernel_is_compiled_in() {
+        #[cfg(target_arch = "x86_64")]
+        assert_eq!(engine_backend(), "avx2");
+        #[cfg(target_arch = "aarch64")]
+        assert!(engine_backend().starts_with("i8mm"), "backend was {}", engine_backend());
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        assert_eq!(engine_backend(), "scalar");
+    }
+
     #[test]
     fn traditional_chinese_source_is_detected_and_simplified_is_not() {
-        assert!(looks_traditional("今天的會議現在開始"));
-        assert!(looks_traditional("請確認資料與下週的行程。"));
+        // A real Traditional sentence and a short Traditional one are refused.
+        assert!(looks_traditional("今天的會議現在開始，請各位確認資料與下週的行程。"));
+        assert!(looks_traditional("會議開始"));
+        // Simplified text stays Simplified, including across a line break.
         assert!(!looks_traditional("今天的会议现在开始"));
         assert!(!looks_traditional("请确认资料与下周的行程。"));
+        assert!(!looks_traditional("今天的会议\n现在开始"));
+        assert!(!looks_traditional("请确认资料，\n然后开始。"));
+        // One Traditional character (a name or a quotation) is not a Traditional caption.
+        assert!(!looks_traditional("今天开会讨论了張先生的公司"));
+        assert!(!looks_traditional("今天开会讨论了張先生和王先生的公司"));
+        assert!(!looks_traditional("我们昨天在会上讨论了「會議」这个词的含义和用法"));
         assert!(!looks_traditional("Hello, 你好 123"));
     }
 

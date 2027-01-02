@@ -1,12 +1,17 @@
-﻿# Vendored fxtranslate 0.5.1 (KikuCaption)
+# Vendored fxtranslate 0.5.1 (KikuCaption)
 
 Source: crates.io `fxtranslate` 0.5.1 by Greg Tatum (https://github.com/gregtatum/translations),
-MPL-2.0 (see `LICENSE`). Unmodified except for one local fix in `src/gemmology_shim.cpp`:
+MPL-2.0 (see `LICENSE`). Only two local Windows GNU (MinGW/UCRT64) build fixes:
 
-- On Windows GNU (MinGW/UCRT64) `std::aligned_alloc` does not exist, so the C++ SIMD shim
-  failed to compile and `build.rs` silently fell back to the scalar kernel. `aligned()` now
-  over-allocates and rounds the pointer up, and the matching frees use `aligned_free()`.
-  Behaviour on platforms with `std::aligned_alloc` is unchanged.
+- `src/gemmology_shim.cpp`: MinGW has no `std::aligned_alloc`, so the C++ SIMD shim failed to
+  compile and `build.rs` silently fell back to the scalar kernel. `aligned()` now over-allocates
+  with `std::malloc` and rounds the pointer up (keeping the malloc base before it), and the
+  matching frees use `aligned_free()`. Everything else in the file is byte-for-byte upstream.
+- `build.rs`: on `target_env = "gnu"` adds `-Wa,-muse-unaligned-vector-move`, because 64-bit
+  Windows only guarantees 16-byte stack alignment (GCC bug 54412) and the AVX2 kernel must not
+  use aligned vector moves on stack slots.
 
-Used with `default-features = false, features = ["fast"]`; the `download` / `net` features
-stay off, so the crate never opens a network connection.
+Used with `default-features = false, features = ["fast"]`; the `download` / `net` features stay
+off, so the crate never opens a network connection. Build with `FXTRANSLATE_REQUIRE_SIMD=1`
+(`scripts/cargo-ucrt.sh` sets it) so a missing SIMD kernel fails the build instead of silently
+using the scalar fallback.

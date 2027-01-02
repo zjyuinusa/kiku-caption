@@ -31,6 +31,20 @@ pub fn f32_to_i16(samples: &[f32]) -> Vec<i16> {
 pub trait OfflineTranscriber: Send + Sync {
     fn transcribe(&self, samples: &[f32]) -> Result<String, SpeechError>;
 
+    /// Shortest wait between later partials. Combined with the session interval by taking the
+    /// longer of the two, so a cheap model can still refresh at the configured pace.
+    fn min_partial_interval(&self) -> Duration {
+        Duration::ZERO
+    }
+
+    /// Live partial of one whole open window: always a single decode of all `samples`, so its
+    /// text is consistent on its own (never spliced onto an earlier partial). The default runs
+    /// [`Self::transcribe`]; a model may use a cheaper decode for live text, the final still
+    /// comes from [`Self::transcribe`].
+    fn transcribe_partial(&self, samples: &[f32]) -> Result<String, SpeechError> {
+        self.transcribe(samples)
+    }
+
     /// Replaces the hotword list of a model that biases decoding (local mode with a non-empty
     /// dictionary). Called when a warm model is handed to a new session. Models without hotword
     /// support ignore it.

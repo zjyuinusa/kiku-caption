@@ -91,6 +91,8 @@ impl CtcModel {
             .and_then(|b| b.with_optimization_level(GraphOptimizationLevel::Level3).map_err(Into::into))
             .and_then(|b| b.with_intra_threads(num_threads.max(1)).map_err(Into::into))
             .and_then(|b| b.with_inter_threads(1).map_err(Into::into))
+            .and_then(|b| b.with_intra_op_spinning(false).map_err(Into::into))
+            .and_then(|b| b.with_inter_op_spinning(false).map_err(Into::into))
             .map_err(|e: ort::Error| fail(e.to_string()))?
             .commit_from_file(model)
             .map_err(|e| fail(e.to_string()))?;

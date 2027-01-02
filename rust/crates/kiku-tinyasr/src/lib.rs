@@ -9,14 +9,8 @@
 //!   [`tinyasr::Transcription::set_context_phrases`]. Results are used as decoded (no rewrites).
 //! * **Language.** Picked once at load time; TinyASR models are either single-language or carry
 //!   a handful of related languages inside one file, and each decode names the one to recognize.
-//!
-//! The `Session`-based live integration (TinyASR's streaming Zipformer pass that emits partial
-//! and committed words with timestamps and end-of-turn probabilities) is a planned follow-up: it
-//! needs a self-referential wrapper around `Arc<Models>` that holds the `Session<'m>` so the
-//! streaming model fits the pipeline's [`kiku_speech::RecognizerStream`] shape. For now TinyASR
-//! runs on the same "offline" path as the standard offline model (NeMo CTC, Parakeet v3, X-ASR):
-//! the segment pipeline re-decodes the open segment every 1 s for partials and one more time at
-//! segment close for the final.
+//! * **Live partials.** A partial is one full-context decode of the whole open sentence, the
+//!   same way as the other segment models; the closed segment is decoded once more for the final.
 
 use kiku_core::LocalModelType;
 use kiku_speech::{OfflineTranscriber, SpeechError};
@@ -94,32 +88,45 @@ impl TinyasrRecognizer {
             transcription.set_context_phrases(&refs, self.hotword_score);
         }
     }
-}
 
-impl OfflineTranscriber for TinyasrRecognizer {
-    fn transcribe(&self, samples: &[f32]) -> Result<String, SpeechError> {
+    fn decode(&self, samples: &[f32], beam: usize) -> Result<String, SpeechError> {
         // TinyASR expects mono f32 in [-1, 1] at 16 kHz, which matches kiku-speech's own format.
-        let mut t = tinyasr::Transcription::new(&self.models, &self.language, tinyasr::DEFAULT_BEAM)
+        let mut t = tinyasr::Transcription::new(&self.models, &self.language, beam)
             .map_err(|e| SpeechError::new("engine", format!("TinyASR 语言初始化失败：{e}")))?;
         self.apply_hotwords(&mut t);
         if !samples.is_empty() {
             t.push(samples);
         }
         t.finish();
-        let mut text = String::new();
-        for words in &mut t {
-            for word in words {
-                // `join = true` means "no space before this token" (characters, syllables). The
-                // pipeline treats the returned string as raw characters: following the TinyASR
-                // crate rule keeps spacing right for Khmer / Chinese / Japanese and European
-                // languages alike.
-                if !word.join && !text.is_empty() && !text.ends_with(char::is_whitespace) {
-                    text.push(' ');
-                }
-                text.push_str(&word.text);
-            }
+        let mut words = Vec::new();
+        for piece in &mut t {
+            words.extend(piece);
         }
-        Ok(text)
+        Ok(join_words(words))
+    }
+}
+
+/// Joins TinyASR words the way the crate itself writes them: `join` means no space before the token.
+fn join_words(words: impl IntoIterator<Item = tinyasr::Word>) -> String {
+    let mut text = String::new();
+    for word in words {
+        if !word.join && !text.is_empty() && !text.ends_with(char::is_whitespace) {
+            text.push(' ');
+        }
+        text.push_str(&word.text);
+    }
+    text
+}
+
+impl OfflineTranscriber for TinyasrRecognizer {
+    fn transcribe(&self, samples: &[f32]) -> Result<String, SpeechError> {
+        self.decode(samples, tinyasr::DEFAULT_BEAM)
+    }
+
+    fn transcribe_partial(&self, samples: &[f32]) -> Result<String, SpeechError> {
+        // Greedy whole-window decode for live text: one consistent hypothesis, cheaper than the
+        // beam pass. The closed segment is still decoded once with the default beam.
+        self.decode(samples, 1)
     }
 
     fn set_hotwords(&self, hotwords: &[String]) {

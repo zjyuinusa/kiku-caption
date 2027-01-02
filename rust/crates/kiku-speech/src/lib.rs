@@ -19,6 +19,7 @@ pub mod file;
 pub mod local;
 mod local_stream;
 pub mod options;
+pub mod pace;
 pub mod pause;
 pub mod pipeline;
 pub mod prewarm;

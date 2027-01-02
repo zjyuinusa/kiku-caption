@@ -10,13 +10,17 @@
 //! for the final.
 //!
 //! Partials: the detector only yields a segment after it closes, so this pipeline keeps a short
-//! ring of recent audio and, while [`VoiceActivityDetector::is_speech`] is true, re-decodes from
-//! the speech onset (plus a small preroll) every [`LocalVadOptions::partial_interval`]. A partial
-//! that is still running is not queued — the next one decodes the latest audio. A partial whose
-//! segment has already closed is dropped. The final text always comes from the closed segment.
+//! ring of recent audio and, while [`VoiceActivityDetector::is_speech`] is true, re-decodes the
+//! whole open window from the speech onset (plus a small preroll) in one pass. The first partial
+//! of a sentence starts as soon as [`MIN_PARTIAL`] of audio is in; later ones wait for
+//! [`LocalVadOptions::partial_interval`] and the time the last decode took (see [`crate::pace`]),
+//! and skip when no new audio arrived. A partial that is still running is not queued — the next
+//! one decodes the latest audio. A partial whose segment has already closed is dropped. The final
+//! text always comes from the closed segment decoded once more in full.
 
 use crate::engines::{i16_to_f32, OfflineTranscriber, SpeechSegment, VadFactory, VoiceActivityDetector};
 use crate::local_stream::StreamWorker;
+use crate::pace;
 use crate::options::SpeechOptionsProvider;
 use crate::pause::{PauseCommits, PauseTracker};
 use crate::prewarm::SpeechRecognizerPrewarmer;
@@ -35,6 +39,8 @@ pub(crate) const RING_SECONDS: u64 = 20;
 pub(crate) const PREROLL: Duration = Duration::from_millis(500);
 /// Shorter open windows are not worth a partial decode.
 const MIN_PARTIAL: Duration = Duration::from_millis(200);
+/// Latency samples kept per list, so a long meeting cannot grow the metrics without bound.
+const LATENCY_SAMPLES: usize = 4_096;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CaptionPipelineState {
@@ -85,6 +91,20 @@ pub struct CaptionMetrics {
     pub last_inference_ms: u64,
     pub partial_latency_ms: u64,
     pub final_latency_ms: u64,
+    /// Wall time spent in partial decodes.
+    pub partial_decode_ms: u64,
+    /// Wall time spent in final decodes.
+    pub final_decode_ms: u64,
+    /// Wall time spent in the voice-activity detector.
+    pub vad_ms: u64,
+    /// Wall time spent labelling speakers.
+    pub speaker_ms: u64,
+    /// Wall time from the first speech of a sentence to its first visible partial, one entry per
+    /// sentence. Measured where the sentence is known, so a partial of the previous sentence is
+    /// never counted against this one.
+    pub first_partial_latencies_ms: Vec<u64>,
+    /// Wall time between two visible partials of one sentence, one entry per refresh.
+    pub partial_gaps_ms: Vec<u64>,
     /// Sum of [`Self::final_latency_ms`] over every emitted final (mean = sum / `final_count`).
     pub final_latency_total_ms: u64,
     pub queue_depth_ms: u64,
@@ -243,6 +263,12 @@ impl LocalVadPipeline {
             partial_dirty: false,
             partials: JoinSet::new(),
             partial_rest: None,
+            last_partial_fed: 0,
+            last_partial_done: None,
+            last_partial_decode: Duration::ZERO,
+            sentence_opened_at: None,
+            first_partial_pending: false,
+            last_partial_emitted_at: None,
             queue: VecDeque::new(),
             finals: JoinSet::new(),
             flushing: false,
@@ -342,20 +368,21 @@ pub(crate) fn samples_of(duration: Duration) -> u64 {
     (duration.as_secs_f64() * f64::from(SAMPLE_RATE)).round() as u64
 }
 
-/// Recent PCM addressed by absolute sample index (the same clock as the VAD).
+/// Recent PCM addressed by absolute sample index (the same clock as the VAD). A full ring drops
+/// the oldest samples in O(dropped) instead of shifting the whole buffer on every audio chunk.
 pub(crate) struct AudioLog {
     origin: u64,
-    samples: Vec<i16>,
+    samples: VecDeque<i16>,
     capacity: usize,
 }
 
 impl AudioLog {
     pub(crate) fn new(capacity: usize) -> Self {
-        Self { origin: 0, samples: Vec::new(), capacity }
+        Self { origin: 0, samples: VecDeque::new(), capacity }
     }
 
     pub(crate) fn push(&mut self, chunk: &[i16]) {
-        self.samples.extend_from_slice(chunk);
+        self.samples.extend(chunk.iter().copied());
         let overflow = self.samples.len().saturating_sub(self.capacity);
         if overflow > 0 {
             self.samples.drain(..overflow);
@@ -371,7 +398,17 @@ impl AudioLog {
         }
         let a = (start - self.origin) as usize;
         let b = (end - self.origin) as usize;
-        self.samples[a..b].to_vec()
+        let (first, second) = self.samples.as_slices();
+        let mut out = Vec::with_capacity(b - a);
+        if b <= first.len() {
+            out.extend_from_slice(&first[a..b]);
+        } else if a >= first.len() {
+            out.extend_from_slice(&second[a - first.len()..b - first.len()]);
+        } else {
+            out.extend_from_slice(&first[a..]);
+            out.extend_from_slice(&second[..b - first.len()]);
+        }
+        out
     }
 }
 
@@ -391,6 +428,7 @@ struct FinalDone {
     samples: u64,
     queued_at: Instant,
     elapsed: Duration,
+    speaker_elapsed: Duration,
     result: Result<String, SpeechError>,
 }
 
@@ -416,6 +454,17 @@ struct LocalWorker {
     partials: JoinSet<PartialDone>,
     /// No partial before this, for a model that paces them.
     partial_rest: Option<Instant>,
+    /// Audio clock (`fed`) at the start of the last partial decode; no new audio, no partial.
+    last_partial_fed: u64,
+    /// When the last partial decode finished, and how long it took (both drive the pacing).
+    last_partial_done: Option<Instant>,
+    last_partial_decode: Duration,
+    /// When the audio that opened the current sentence arrived.
+    sentence_opened_at: Option<Instant>,
+    /// No visible partial of the current sentence yet.
+    first_partial_pending: bool,
+    /// When the last visible partial of the current sentence was emitted.
+    last_partial_emitted_at: Option<Instant>,
     queue: VecDeque<FinalJob>,
     finals: JoinSet<FinalDone>,
     flushing: bool,
@@ -430,7 +479,11 @@ impl LocalWorker {
     async fn run<E: std::fmt::Display>(mut self, mut audio: mpsc::Receiver<Result<Arc<[i16]>, E>>) {
         self.emit(CaptionEvent::State(CaptionPipelineState::Running));
         let mut faulted = false;
-        let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + self.partial_interval, self.partial_interval);
+        // The tick lets a partial retry (an empty first one, or a dirty audio window) start
+        // after its pacing delay even when no new audio chunk arrives; with fresh audio every
+        // chunk already calls `kick_partial`, which is cheap.
+        let tick_every = self.partial_interval.min(Duration::from_millis(200)).max(Duration::from_millis(20));
+        let mut tick = tokio::time::interval_at(tokio::time::Instant::now() + tick_every, tick_every);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
@@ -480,8 +533,11 @@ impl LocalWorker {
         lock(&self.shared.audio).received += samples.len() as u64;
         self.log.push(samples);
         self.fed += samples.len() as u64;
+        let vad_started = Instant::now();
         self.vad.accept(&i16_to_f32(samples));
+        lock(&self.shared.metrics).vad_ms += vad_started.elapsed().as_millis() as u64;
         self.take_segments(chunk_start);
+        self.kick_partial();
     }
 
     /// Pops every segment the detector has closed and updates the open-speech window.
@@ -493,13 +549,15 @@ impl LocalWorker {
         }
         if last_end.is_some() {
             self.partial_gen = self.partial_gen.wrapping_add(1);
+            self.last_partial_done = None;
+            self.last_partial_decode = Duration::ZERO;
         }
         if self.vad.is_speech() {
             if let Some(end) = last_end {
                 // A max-length cut: the next partial starts where the closed segment ended.
-                self.open_start = Some(end);
+                self.open_sentence(end);
             } else if self.open_start.is_none() {
-                self.open_start = Some(chunk_start.saturating_sub(samples_of(PREROLL)));
+                self.open_sentence(chunk_start.saturating_sub(samples_of(PREROLL)));
             }
         } else {
             // Speech that never became a segment (shorter than the VAD minimum) drops its partial.
@@ -507,7 +565,25 @@ impl LocalWorker {
                 self.partial_gen = self.partial_gen.wrapping_add(1);
             }
             self.open_start = None;
+            self.last_partial_done = None;
+            self.last_partial_decode = Duration::ZERO;
+            self.sentence_opened_at = None;
+            self.first_partial_pending = false;
+            self.last_partial_emitted_at = None;
         }
+    }
+
+    /// Opens (or reopens) the live window of a sentence. Its first visible partial is timed from
+    /// here, where the sentence is known, instead of being matched to a final afterwards.
+    fn open_sentence(&mut self, start: u64) {
+        self.open_start = Some(start);
+        // A new sentence starts its pacing fresh: its first partial is not held back by the
+        // decode time of the previous one.
+        self.last_partial_done = None;
+        self.last_partial_decode = Duration::ZERO;
+        self.sentence_opened_at = Some(Instant::now());
+        self.first_partial_pending = true;
+        self.last_partial_emitted_at = None;
     }
 
     fn enqueue(&mut self, segment: SpeechSegment) {
@@ -539,6 +615,8 @@ impl LocalWorker {
         self.finals.spawn(async move {
             let started = Instant::now();
             let samples = job.samples.clone();
+            // The final always decodes the closed segment: a live partial covers a window that
+            // includes preroll and may add words the segment does not, so it is never reused.
             let decode = async move {
                 let result = match tokio::task::spawn_blocking(move || model.transcribe(&samples)).await {
                     Ok(result) => result,
@@ -549,13 +627,16 @@ impl LocalWorker {
             // The label is computed beside the decode; jobs run one at a time, so labels are
             // still assigned in order.
             let label = async {
-                let labeler = speakers?;
+                let Some(labeler) = speakers else {
+                    return (None, Duration::ZERO);
+                };
                 let t = Instant::now();
                 let label = labeler.lock().await.label_samples(job.samples.clone()).await;
-                label_ms.fetch_max(t.elapsed().as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
-                label
+                let spent = t.elapsed();
+                label_ms.fetch_max(spent.as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
+                (label, spent)
             };
-            let ((result, elapsed), speaker) = tokio::join!(decode, label);
+            let ((result, elapsed), (speaker, speaker_elapsed)) = tokio::join!(decode, label);
             FinalDone {
                 start: job.start,
                 end: job.end,
@@ -564,6 +645,7 @@ impl LocalWorker {
                 samples: n,
                 queued_at: job.queued_at,
                 elapsed,
+                speaker_elapsed,
                 result,
             }
         });
@@ -588,6 +670,8 @@ impl LocalWorker {
             Ok(text) => {
                 let elapsed_ms = done.elapsed.as_millis() as u64;
                 m.last_inference_ms = elapsed_ms;
+                m.final_decode_ms += elapsed_ms;
+                m.speaker_ms += done.speaker_elapsed.as_millis() as u64;
                 m.rtf = if audio_seconds > 0.0 { done.elapsed.as_secs_f64() / audio_seconds } else { 0.0 };
                 let text = text.trim();
                 if text.is_empty() {
@@ -607,6 +691,7 @@ impl LocalWorker {
             }
             Err(e) => {
                 m.failed_segment_count += 1;
+                m.speaker_ms += done.speaker_elapsed.as_millis() as u64;
                 drop(m);
                 tracing::warn!(code = %e.code, "local segment transcription failed; segment dropped");
                 self.emit(CaptionEvent::SegmentFailed { start: done.start, end: done.end, code: e.code, message: e.message });
@@ -615,9 +700,10 @@ impl LocalWorker {
     }
 
     /// Decodes the open speech unless a partial is already running (then the latest audio wins
-    /// on the next completion).
+    /// on the next completion). Called for every audio chunk and on a tick, so everything before
+    /// the copy of the window is plain arithmetic and no decode starts below MIN_PARTIAL.
     fn kick_partial(&mut self) {
-        let Some(start) = self.open_start else { return };
+        let Some(open_start) = self.open_start else { return };
         if !self.partials.is_empty() {
             self.partial_dirty = true;
             lock(&self.shared.metrics).skipped_cycles += 1;
@@ -630,17 +716,35 @@ impl LocalWorker {
             return;
         }
         let end = self.fed;
-        let start = start.max(end.saturating_sub(samples_of(Duration::from_secs(RING_SECONDS))));
+        let start = open_start.max(end.saturating_sub(samples_of(Duration::from_secs(RING_SECONDS))));
+        let min_partial = samples_of(MIN_PARTIAL);
+        // A partial is one decode of the whole open window (the same audio the final sees, plus
+        // the small preroll), never a spliced tail: a second decoder's punctuation and word
+        // choices at the joint would repeat or drop words.
+        if end.saturating_sub(start) < min_partial {
+            return;
+        }
+        // The first partial of a sentence is not delayed; an empty one is retried after
+        // FIRST_RETRY; later ones wait for the configured interval and the last decode time.
+        let first = self.first_partial_pending;
+        let new_audio = self.fed > self.last_partial_fed;
+        let since = self.last_partial_done.map(|t| t.elapsed());
+        let interval = self.partial_interval.max(self.model.min_partial_interval());
+        let sentence = Duration::from_secs_f64(end.saturating_sub(open_start) as f64 / f64::from(SAMPLE_RATE));
+        if !pace::should_start_partial(first, new_audio, false, since, interval, self.last_partial_decode, sentence) {
+            return;
+        }
         let pcm = self.log.slice(start, end);
-        if pcm.len() < samples_of(MIN_PARTIAL) as usize {
+        if pcm.len() < min_partial as usize {
             return;
         }
         let generation = self.partial_gen;
         let model = self.model.clone();
         let started = Instant::now();
+        self.last_partial_fed = self.fed;
         self.partials.spawn(async move {
             let samples = i16_to_f32(&pcm);
-            let result = match tokio::task::spawn_blocking(move || model.transcribe(&samples)).await {
+            let result = match tokio::task::spawn_blocking(move || model.transcribe_partial(&samples)).await {
                 Ok(result) => result,
                 Err(e) => Err(SpeechError::new("internal", format!("partial recognition task failed: {e}"))),
             };
@@ -650,6 +754,13 @@ impl LocalWorker {
 
     fn on_partial(&mut self, joined: Result<PartialDone, JoinError>) {
         let Ok((generation, elapsed, result)) = joined else { return };
+        let current = generation == self.partial_gen;
+        if current {
+            // A late result of a closed segment must not pace the next sentence.
+            self.last_partial_done = Some(Instant::now());
+            self.last_partial_decode = elapsed;
+        }
+        lock(&self.shared.metrics).partial_decode_ms += elapsed.as_millis() as u64;
         if self.model.paces_partials() {
             // As long a rest as the decode took, so a final rarely queues behind a partial.
             self.partial_rest = Some(Instant::now() + elapsed);
@@ -661,10 +772,25 @@ impl LocalWorker {
         {
             let text = text.trim();
             if !text.is_empty() {
-                let mut m = lock(&self.shared.metrics);
-                m.partial_count += 1;
-                m.partial_latency_ms = elapsed.as_millis() as u64;
-                drop(m);
+                let now = Instant::now();
+                {
+                    let mut m = lock(&self.shared.metrics);
+                    m.partial_count += 1;
+                    m.partial_latency_ms = elapsed.as_millis() as u64;
+                    if self.first_partial_pending {
+                        if let Some(opened) = self.sentence_opened_at
+                            && m.first_partial_latencies_ms.len() < LATENCY_SAMPLES
+                        {
+                            m.first_partial_latencies_ms.push(now.duration_since(opened).as_millis() as u64);
+                        }
+                    } else if let Some(last) = self.last_partial_emitted_at
+                        && m.partial_gaps_ms.len() < LATENCY_SAMPLES
+                    {
+                        m.partial_gaps_ms.push(now.duration_since(last).as_millis() as u64);
+                    }
+                }
+                self.first_partial_pending = false;
+                self.last_partial_emitted_at = Some(now);
                 self.emit(CaptionEvent::Partial { partial_text: text.to_string(), stable_text: String::new() });
             }
         } else if generation == self.partial_gen
@@ -742,11 +868,41 @@ mod tests {
     use crate::options::SpeechOptions;
     use crate::speaker::tests::SignEmbedder;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Mutex;
 
     struct Len;
     impl OfflineTranscriber for Len {
         fn transcribe(&self, samples: &[f32]) -> Result<String, SpeechError> {
             Ok(samples.len().to_string())
+        }
+    }
+
+    /// Records the length of every decode, so a test can check what each partial decodes.
+    struct Recorded(Mutex<Vec<usize>>);
+    impl OfflineTranscriber for Recorded {
+        fn transcribe(&self, samples: &[f32]) -> Result<String, SpeechError> {
+            self.0.lock().unwrap().push(samples.len());
+            Ok(samples.len().to_string())
+        }
+    }
+
+    /// Each decode takes `delay`, like a slow CPU.
+    struct Slow(Duration);
+    impl OfflineTranscriber for Slow {
+        fn transcribe(&self, samples: &[f32]) -> Result<String, SpeechError> {
+            std::thread::sleep(self.0);
+            Ok(samples.len().to_string())
+        }
+    }
+
+    /// Later partials wait 1.5 s; the first of each sentence must not.
+    struct Floor;
+    impl OfflineTranscriber for Floor {
+        fn transcribe(&self, samples: &[f32]) -> Result<String, SpeechError> {
+            Ok(samples.len().to_string())
+        }
+        fn min_partial_interval(&self) -> Duration {
+            Duration::from_millis(1500)
         }
     }
 
@@ -888,14 +1044,21 @@ mod tests {
         let (tx, rx) = mpsc::channel::<Result<Arc<[i16]>, String>>(4);
         let (ev_tx, mut ev_rx) = mpsc::unbounded_channel();
         let session = p.start(rx, "ja", ev_tx).await.unwrap();
-        tx.send(Ok(speech(1000, 48_000))).await.unwrap();
+        tx.send(Ok(speech(1000, 16_000))).await.unwrap();
         let mut times = Vec::new();
         let waited = tokio::time::timeout(Duration::from_secs(2), async {
-            while let Some(event) = ev_rx.recv().await {
-                if matches!(event, CaptionEvent::Partial { .. }) {
-                    times.push(Instant::now());
-                    if times.len() == 2 {
-                        break;
+            loop {
+                tokio::select! {
+                    event = ev_rx.recv() => {
+                        if matches!(event, Some(CaptionEvent::Partial { .. })) {
+                            times.push(Instant::now());
+                            if times.len() == 2 {
+                                break;
+                            }
+                        }
+                    }
+                    _ = tokio::time::sleep(Duration::from_millis(20)) => {
+                        let _ = tx.send(Ok(speech(1000, 320))).await;
                     }
                 }
             }
@@ -1210,6 +1373,217 @@ mod tests {
         assert!(events.iter().any(|e| matches!(e, CaptionEvent::Faulted { message } if message == "device lost")));
         assert!(matches!(events.last(), Some(CaptionEvent::State(CaptionPipelineState::Faulted))));
         drop(tx);
+    }
+
+    #[tokio::test]
+    async fn silence_does_not_start_a_partial() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        struct Count(Arc<AtomicUsize>);
+        impl OfflineTranscriber for Count {
+            fn transcribe(&self, samples: &[f32]) -> Result<String, SpeechError> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Ok(samples.len().to_string())
+            }
+        }
+        let p = pipeline(Arc::new(Count(calls.clone())), LocalVadOptions { partial_interval: Duration::from_millis(40), ..Default::default() });
+        let (tx, rx) = mpsc::channel::<Result<Arc<[i16]>, String>>(4);
+        let (ev_tx, ev_rx) = mpsc::unbounded_channel();
+        let session = p.start(rx, "ja", ev_tx).await.unwrap();
+        tx.send(Ok(silence(32_000))).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(calls.load(Ordering::SeqCst), 0, "silence must not be decoded");
+        drop(tx);
+        session.stop().await;
+        let events = collect(ev_rx).await;
+        assert!(events.iter().all(|e| !matches!(e, CaptionEvent::Partial { .. } | CaptionEvent::Final { .. })));
+    }
+
+    #[tokio::test]
+    async fn a_long_sentence_keeps_emitting_partials_without_a_burst() {
+        let interval = Duration::from_millis(80);
+        let p = pipeline(Arc::new(Len), LocalVadOptions { partial_interval: interval, ..Default::default() });
+        let (tx, rx) = mpsc::channel::<Result<Arc<[i16]>, String>>(8);
+        let (ev_tx, mut ev_rx) = mpsc::unbounded_channel();
+        let session = p.start(rx, "ja", ev_tx).await.unwrap();
+        // Stay under the detector's 15 s cap so the sentence remains open.
+        tx.send(Ok(speech(1000, 8_000))).await.unwrap();
+        let mut times = Vec::new();
+        let waited = tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                tokio::select! {
+                    event = ev_rx.recv() => {
+                        if matches!(event, Some(CaptionEvent::Partial { .. })) {
+                            times.push(Instant::now());
+                            if times.len() == 4 {
+                                break;
+                            }
+                        }
+                    }
+                    _ = tokio::time::sleep(Duration::from_millis(20)) => {
+                        let _ = tx.send(Ok(speech(1000, 320))).await;
+                    }
+                }
+            }
+        })
+        .await;
+        assert!(waited.is_ok() && times.len() == 4, "expected four partials, got {}", times.len());
+        for pair in times.windows(2) {
+            let gap = pair[1].saturating_duration_since(pair[0]);
+            assert!(gap >= interval / 2, "partials arrived as a burst: {gap:?}");
+            assert!(gap <= Duration::from_secs(2), "live text froze too long: {gap:?}");
+        }
+        drop(tx);
+        session.stop().await;
+    }
+
+    #[tokio::test]
+    async fn every_partial_decodes_the_whole_open_sentence() {
+        // Partials are single whole-sentence decodes: no tail is spliced onto earlier text, so
+        // the live captions never repeat or drop words at a joint.
+        let model = Arc::new(Recorded(Mutex::new(Vec::new())));
+        let p = pipeline(model.clone(), LocalVadOptions { partial_interval: Duration::from_millis(80), ..Default::default() });
+        let (tx, rx) = mpsc::channel::<Result<Arc<[i16]>, String>>(8);
+        let (ev_tx, mut ev_rx) = mpsc::unbounded_channel();
+        let session = p.start(rx, "ja", ev_tx).await.unwrap();
+        tx.send(Ok(speech(1000, 16_000))).await.unwrap();
+        let waited = tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                tokio::select! {
+                    event = ev_rx.recv() => {
+                        if matches!(event, Some(CaptionEvent::Partial { .. })) && model.0.lock().unwrap().len() >= 3 {
+                            break;
+                        }
+                    }
+                    _ = tokio::time::sleep(Duration::from_millis(20)) => {
+                        let _ = tx.send(Ok(speech(1000, 320))).await;
+                    }
+                }
+            }
+        })
+        .await;
+        assert!(waited.is_ok(), "expected three partials");
+        let lens = model.0.lock().unwrap().clone();
+        assert!(lens.len() >= 3, "got {} partials", lens.len());
+        // Each later partial covers the whole window since the speech onset (with preroll),
+        // so its audio only grows from one partial to the next.
+        assert!(lens.windows(2).all(|w| w[1] >= w[0]), "a later partial saw less audio: {lens:?}");
+        // 16 000 samples of speech plus 8 000 of preroll: later partials include the first one.
+        assert!(lens.iter().all(|&n| n >= 16_000), "a partial skipped the start of the sentence: {lens:?}");
+        drop(tx);
+        session.stop().await;
+    }
+
+    #[tokio::test]
+    async fn a_chunk_with_no_new_audio_does_not_start_a_partial() {
+        // kick_partial runs for every audio chunk; silence/open speech with no new samples fed
+        // since the last partial must not decode again.
+        let model = Arc::new(Recorded(Mutex::new(Vec::new())));
+        let p = pipeline(model.clone(), LocalVadOptions { partial_interval: Duration::from_millis(40), ..Default::default() });
+        let (tx, rx) = mpsc::channel::<Result<Arc<[i16]>, String>>(4);
+        let (ev_tx, mut ev_rx) = mpsc::unbounded_channel();
+        let session = p.start(rx, "ja", ev_tx).await.unwrap();
+        tx.send(Ok(speech(1000, 16_000))).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                if matches!(ev_rx.recv().await, Some(CaptionEvent::Partial { .. })) {
+                    break;
+                }
+            }
+        })
+        .await
+        .expect("first partial");
+        let after_first = model.0.lock().unwrap().len();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(model.0.lock().unwrap().len(), after_first, "decoded again with no new audio");
+        drop(tx);
+        session.stop().await;
+    }
+
+    #[tokio::test]
+    async fn a_slow_machine_still_refreshes_partials_after_each_decode() {
+        let delay = Duration::from_millis(120);
+        let p = pipeline(Arc::new(Slow(delay)), LocalVadOptions { partial_interval: Duration::from_millis(40), ..Default::default() });
+        let (tx, rx) = mpsc::channel::<Result<Arc<[i16]>, String>>(8);
+        let (ev_tx, mut ev_rx) = mpsc::unbounded_channel();
+        let session = p.start(rx, "ja", ev_tx).await.unwrap();
+        tx.send(Ok(speech(1000, 8_000))).await.unwrap();
+        let mut times = Vec::new();
+        let waited = tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                tokio::select! {
+                    event = ev_rx.recv() => {
+                        if matches!(event, Some(CaptionEvent::Partial { .. })) {
+                            times.push(Instant::now());
+                            if times.len() == 3 {
+                                break;
+                            }
+                        }
+                    }
+                    _ = tokio::time::sleep(Duration::from_millis(20)) => {
+                        let _ = tx.send(Ok(speech(1000, 320))).await;
+                    }
+                }
+            }
+        })
+        .await;
+        assert!(waited.is_ok() && times.len() == 3, "expected three partials, got {}", times.len());
+        for pair in times.windows(2) {
+            let gap = pair[1].saturating_duration_since(pair[0]);
+            assert!(gap >= delay / 2, "partials arrived as a burst on a slow machine: {gap:?}");
+        }
+        drop(tx);
+        session.stop().await;
+    }
+
+    #[tokio::test]
+    async fn a_partial_floor_does_not_delay_the_first_partial_of_a_sentence() {
+        let p = pipeline(Arc::new(Floor), LocalVadOptions { partial_interval: Duration::from_secs(1), ..Default::default() });
+        let (tx, rx) = mpsc::channel::<Result<Arc<[i16]>, String>>(8);
+        let (ev_tx, mut ev_rx) = mpsc::unbounded_channel();
+        let session = p.start(rx, "ja", ev_tx).await.unwrap();
+        tx.send(Ok(speech(1000, 16_000))).await.unwrap();
+        let first = tokio::time::timeout(Duration::from_millis(400), async {
+            loop {
+                if matches!(ev_rx.recv().await, Some(CaptionEvent::Partial { .. })) {
+                    break;
+                }
+            }
+        })
+        .await;
+        assert!(first.is_ok(), "first partial of the first sentence was delayed by the later-partial floor");
+        tx.send(Ok(silence(8_000))).await.unwrap();
+        tx.send(Ok(speech(1000, 16_000))).await.unwrap();
+        let second = tokio::time::timeout(Duration::from_millis(400), async {
+            loop {
+                if matches!(ev_rx.recv().await, Some(CaptionEvent::Partial { .. })) {
+                    break;
+                }
+            }
+        })
+        .await;
+        assert!(second.is_ok(), "first partial of the next sentence was delayed by the later-partial floor");
+        drop(tx);
+        session.stop().await;
+    }
+
+    #[tokio::test]
+    async fn stop_while_a_partial_runs_still_emits_the_final() {
+        let hold = Arc::new(AtomicBool::new(true));
+        let (entered_tx, mut entered_rx) = tokio::sync::mpsc::channel(1);
+        let model = Arc::new(HoldFirst { hold: hold.clone(), entered: entered_tx, calls: Arc::new(AtomicUsize::new(0)) });
+        let p = pipeline(model, LocalVadOptions { partial_interval: Duration::from_millis(40), ..Default::default() });
+        let (tx, rx) = mpsc::channel::<Result<Arc<[i16]>, String>>(4);
+        let (ev_tx, ev_rx) = mpsc::unbounded_channel();
+        let session = p.start(rx, "ja", ev_tx).await.unwrap();
+        tx.send(Ok(speech(6, 16_000))).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(2), entered_rx.recv()).await.expect("partial entered").expect("entered");
+        let stop = tokio::spawn(async move { session.stop().await });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        hold.store(false, Ordering::SeqCst);
+        tokio::time::timeout(Duration::from_secs(3), stop).await.expect("stop finished").unwrap();
+        drop(tx);
+        let events = collect(ev_rx).await;
+        assert_eq!(finals(&events), vec![("16000".into(), FinalizeReason::FlushRequested, None)]);
     }
 
     #[test]

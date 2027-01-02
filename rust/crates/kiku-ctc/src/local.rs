@@ -49,7 +49,9 @@ fn build_tinyasr_recognizer(spec: &LocalModelSpec) -> Result<LocalRecognizer, Sp
     let tinyasr_spec = kiku_tinyasr::TinyasrSpec {
         model_type: spec.model_type,
         paths,
-        num_threads: spec.num_threads,
+        // One thread for TinyASR: its worker pool waits by spinning, so extra threads cost CPU
+        // between the tiny decode steps while live captions stay as fast (measured on zh/ja/en).
+        num_threads: 1,
         language: kiku_core::language_tag(spec.language),
         hotword_score: spec.hotword_score,
         hotwords: hotwords.clone(),

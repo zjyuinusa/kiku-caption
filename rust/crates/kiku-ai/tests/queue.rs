@@ -137,6 +137,28 @@ async fn translates_with_the_session_snapshot_and_stores_the_result() {
     q.shutdown().await;
 }
 
+/// The caption is saved by another thread, so its row can arrive after the enqueue.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_caption_saved_after_the_enqueue_is_still_translated() {
+    let f = fixture();
+    let t = Scripted::new(vec![Ok("你好".into())], Duration::ZERO);
+    let (events, sink) = sink();
+    let q = TranslationQueue::start(f.store.clone(), t.clone(), settings(3, 1), timing(), sink, no_glossary());
+    let seg = TranscriptSegment { id: Uuid::new_v4(), ..segment(&f, "こんにちは") };
+    assert!(f.store.get_segment(seg.id).unwrap().is_none());
+    q.enqueue(&seg, &options());
+    q.enqueue(&seg, &options()); // still one job
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    f.store.upsert_segment(&seg).unwrap();
+    let store = f.store.clone();
+    wait_for(|| store.get_segment(seg.id).unwrap().unwrap().status == TranscriptStatus::Translated).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(t.calls.lock().unwrap().len(), 1);
+    let states: Vec<_> = events.lock().unwrap().iter().map(|e| e.state).collect();
+    assert_eq!(states, vec![TranslationJobState::Pending, TranslationJobState::InProgress, TranslationJobState::Succeeded]);
+    q.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_meetings_glossary_reaches_the_translator() {
     let f = fixture();

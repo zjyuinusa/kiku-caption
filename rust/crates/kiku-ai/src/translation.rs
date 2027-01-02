@@ -335,13 +335,13 @@ impl TranslationQueue {
             created_at: now,
             updated_at: now,
         };
-        if let Err(e) = inner.store.create_job(&job) {
-            tracing::debug!(error = %e, "translation job already exists; skipping");
-            return;
+        if inner.store.create_job(&job).is_ok() {
+            announce(inner, job.segment_id);
+        } else {
+            // Captions are saved by a writer thread, so the row this job points at may not be
+            // there yet. Try again shortly instead of losing the translation of this line.
+            tokio::spawn(create_when_saved(inner.clone(), job));
         }
-        emit(inner, job.segment_id, TranslationJobState::Pending, None, TranslationErrorCode::None);
-        // Best-effort wake; when the channel is full the pump picks the durable row up.
-        let _ = inner.signals.try_send(job.segment_id);
     }
 
     /// Disabling cancels in-flight HTTP for the session and marks its active jobs Cancelled;
@@ -377,6 +377,37 @@ fn session_token(inner: &Inner, session_id: Uuid) -> CancellationToken {
 
 fn emit(inner: &Inner, segment_id: Uuid, state: TranslationJobState, translation: Option<String>, error: TranslationErrorCode) {
     (inner.sink)(TranslationOutcome { segment_id, state, translation, error });
+}
+
+/// Tells the UI about a new job and wakes a worker.
+fn announce(inner: &Inner, segment_id: Uuid) {
+    emit(inner, segment_id, TranslationJobState::Pending, None, TranslationErrorCode::None);
+    // Best-effort wake; when the channel is full the pump picks the durable row up.
+    let _ = inner.signals.try_send(segment_id);
+}
+
+/// Repeats `create_job` with growing waits (about 2.5 s in all) until the caption is saved. Gives
+/// up early when the session's translation is switched off or the line already has a job.
+async fn create_when_saved(inner: Arc<Inner>, job: TranslationJob) {
+    let mut wait = Duration::from_millis(5);
+    let mut last_error = String::new();
+    for _ in 0..9 {
+        tokio::select! {
+            _ = inner.stop.cancelled() => return,
+            _ = tokio::time::sleep(wait) => {}
+        }
+        wait *= 2;
+        // Any job counts, not only an active one: a twin of this call may already have finished.
+        let has_job = inner.store.jobs_for_session(job.session_id).is_ok_and(|jobs| jobs.iter().any(|j| j.segment_id == job.segment_id));
+        if has_job || inner.disabled_sessions.lock().unwrap().contains(&job.session_id) {
+            return;
+        }
+        match inner.store.create_job(&job) {
+            Ok(()) => return announce(&inner, job.segment_id),
+            Err(e) => last_error = e,
+        }
+    }
+    tracing::warn!(error = %last_error, segment = %job.segment_id, "caption was not queued for translation");
 }
 
 fn update(inner: &Inner, job: &TranslationJob, error: TranslationErrorCode, translation: Option<String>) {

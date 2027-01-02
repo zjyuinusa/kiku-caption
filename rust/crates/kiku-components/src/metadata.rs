@@ -188,7 +188,7 @@ const ROWS: &[Row] = &[
     Row {
         id: FIREFOX_TRANSLATIONS,
         family: "Firefox",
-        size_label: "7 pairs",
+        size_label: "",
         speed: "fast",
         recommend_for: "standard",
         tags: &["mozilla", "firefox", "translation"],

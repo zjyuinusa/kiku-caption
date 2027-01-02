@@ -511,7 +511,7 @@ impl ModelCatalogEntry {
             languages: codes(&["zh", "en", "ja", "ko", "fr", "de"]),
             family: "firefox".into(),
             streaming: false,
-            size_label: "7 pairs".into(),
+            size_label: "".into(),
             speed: "fast".into(),
             files: vec![
                 file("model.jaen.intgemm.alphas.bin", "https://firefox-settings-attachments.cdn.mozilla.net/main-workspace/translations-models/2b066368-11b5-4cee-92e8-e6156b334f80.bin", "3a603e20bfe1be86071913f9e23ab5129075bc0a8490151020ac4821e4f17302", 43_977_787),
